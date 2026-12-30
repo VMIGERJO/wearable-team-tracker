@@ -1,0 +1,74 @@
+# Builds the device logic and its tests for a laptop.
+cmake_minimum_required(VERSION 3.24)
+project(team_tracker_host LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+option(TEAM_TRACKER_SANITIZE "Stop on memory errors and undefined behaviour" ON)
+if(TEAM_TRACKER_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+include(FetchContent)
+FetchContent_Declare(googletest
+  URL https://github.com/google/googletest/releases/download/v1.18.0/googletest-1.18.0.tar.gz
+  URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5
+  SYSTEM)
+set(INSTALL_GTEST OFF)
+FetchContent_MakeAvailable(googletest)
+
+# The storage, radio and encryption code that this project shares with others. demo/cpp/build.sh
+# has the same version. The encryption is not used yet.
+set(DEVICE_KIT_PSA OFF)
+FetchContent_Declare(device_kit
+  URL https://github.com/VMIGERJO/device-kit/archive/45a96c7648900676676a0a248dac4c52c9fa19c6.tar.gz
+  URL_HASH SHA256=1f295d1efb76f7cad4c934cf11c6471353b583cc4e05b44278689fac702fdd9d)
+FetchContent_MakeAvailable(device_kit)
+
+add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror)
+
+add_library(team_tracker_core STATIC
+  core/src/jump_check.cpp
+  core/src/position.cpp
+  core/src/step_counter.cpp
+  core/src/track.cpp
+  core/src/track_recorder.cpp
+  core/src/tracker.cpp)
+target_include_directories(team_tracker_core PUBLIC core/include)
+target_link_libraries(team_tracker_core PUBLIC device_kit)
+# The logic can't use exceptions on the chip (TT-15).
+target_compile_options(team_tracker_core PRIVATE -fno-exceptions)
+
+add_library(team_tracker_simulation STATIC simulation/simulated_walk.cpp)
+target_include_directories(team_tracker_simulation PUBLIC simulation)
+target_link_libraries(team_tracker_simulation PUBLIC team_tracker_core)
+
+# The same tests for every board. A new folder in boards/ is found by itself (TT-15).
+enable_testing()
+include(GoogleTest)
+file(GLOB BOARDS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/boards boards/*/board.hpp)
+foreach(BOARD_FILE ${BOARDS})
+  get_filename_component(BOARD ${BOARD_FILE} DIRECTORY)
+  add_executable(tests_${BOARD}
+    tests/jump_check_test.cpp
+    tests/no_chip_calls_test.cpp
+    tests/parts_test.cpp
+    tests/position_test.cpp
+    tests/simulated_walk_test.cpp
+    tests/step_counter_test.cpp
+    tests/track_recorder_test.cpp
+    tests/track_test.cpp
+    tests/walk_test.cpp)
+  target_include_directories(tests_${BOARD} PRIVATE boards/${BOARD} tests)
+  target_compile_definitions(tests_${BOARD} PRIVATE
+    SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}" BOARD_FOLDER="${BOARD}")
+  target_link_libraries(tests_${BOARD} PRIVATE
+    team_tracker_simulation device_kit_testing GTest::gtest_main)
+  gtest_discover_tests(tests_${BOARD} TEST_PREFIX "${BOARD}: ")
+endforeach()

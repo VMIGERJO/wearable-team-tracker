@@ -1,0 +1,162 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <random>
+#include <vector>
+
+#include "team_tracker/devices.hpp"
+
+// Metres on an invented map. North is up.
+struct Place {
+    double east = 0;
+    double north = 0;
+};
+
+// The corner of the map in the world. This point is in the North Sea, so no real place is on it.
+inline constexpr team_tracker::Position kMapCorner{515000000, 30000000};
+team_tracker::Position ToPosition(const Place& place);
+Place ToPlace(const team_tracker::Position& position);
+
+// Trees, where GPS is less precise.
+struct Wood {
+    Place middle;
+    double radius = 0;
+};
+inline constexpr std::array<Wood, 3> kWoods{{{{850, 330}, 135}, {{250, 505}, 95}, {{560, 75}, 70}}};
+
+// A closed path over the map, with smooth corners.
+class Path {
+public:
+    Path();
+    double Length() const { return length_; }
+    // Goes round again after the end.
+    Place At(double distance) const;
+    // Degrees from true north, clockwise.
+    double Direction(double distance) const;
+
+private:
+    std::vector<Place> points_;
+    std::vector<double> distances_;
+    double length_ = 0;
+};
+
+// The same numbers for a seed on every computer, which std::normal_distribution does not promise.
+class Noise {
+public:
+    explicit Noise(std::uint32_t seed) : random_(seed) {}
+    double Uniform();  // from 0 to 1
+    double Normal();   // average 0, standard deviation 1
+
+private:
+    std::mt19937 random_;
+};
+
+// Someone who walks round the path with the device on. All sensors belong to the same walker, so
+// they agree with each other as far as their errors allow. The sizes of the errors are estimates.
+class SimulatedWalk {
+public:
+    static constexpr double kUsualSpeed = 1.3;  // metres per second
+
+    explicit SimulatedWalk(std::uint32_t seed);
+
+    void AdvanceSecond();
+    void SetStanding(bool standing) { standing_ = standing; }
+    void SetSpeed(double metres_per_second) { usual_speed_ = metres_per_second; }
+
+    // What really happens. The device never sees this.
+    std::uint32_t Seconds() const { return seconds_; }
+    double Distance() const { return distance_; }
+    Place TruePlace() const { return path_.At(distance_); }
+    double TrueDirection() const { return path_.Direction(distance_); }
+    std::uint32_t TrueSteps() const { return static_cast<std::uint32_t>(steps_); }
+    const Path& Way() const { return path_; }
+
+    // GPS.
+    void BlockGps(bool blocked) { gps_blocked_ = blocked; }
+    void JumpGps(std::uint32_t seconds) { jump_left_ = seconds; }
+    // The receiver has to search again after its power was off.
+    void RestartGps() { search_left_ = kSearchSeconds; }
+    bool HasFix() const { return !gps_blocked_ && search_left_ == 0; }
+    Place GpsPlace() const { return gps_place_; }
+    std::uint8_t Satellites() const { return satellites_; }
+
+    // Degrees from magnetic north, with its errors.
+    double CompassDirection() const { return compass_; }
+
+    // The samples since they were last taken. The sensor keeps three seconds.
+    std::deque<team_tracker::Acceleration>& Samples() { return samples_; }
+
+private:
+    static constexpr std::uint32_t kSearchSeconds = 4;
+
+    void Walk();
+    void MoveGps();
+    void MoveCompass();
+
+    Path path_;
+    Noise noise_;
+    std::uint32_t seconds_ = 0;
+    double usual_speed_ = kUsualSpeed;
+    bool standing_ = false;
+    double speed_ = 0;
+    double distance_ = 0;
+    double steps_ = 0;
+
+    bool gps_blocked_ = false;
+    std::uint32_t search_left_ = kSearchSeconds;
+    std::uint32_t jump_left_ = 0;
+    Place drift_;
+    Place gps_place_;
+    std::uint8_t satellites_ = 0;
+    double compass_ = 0;
+    std::deque<team_tracker::Acceleration> samples_;
+};
+
+// The walk as the device sees it.
+class SimulatedGps : public team_tracker::PositionSource {
+public:
+    explicit SimulatedGps(SimulatedWalk& walk) : walk_(walk) {}
+    bool Read(team_tracker::Fix& fix) override;
+
+private:
+    SimulatedWalk& walk_;
+};
+
+class SimulatedMotion : public team_tracker::MotionSensor {
+public:
+    explicit SimulatedMotion(SimulatedWalk& walk) : walk_(walk) {}
+    std::size_t Read(team_tracker::Acceleration* samples, std::size_t max) override;
+
+private:
+    SimulatedWalk& walk_;
+};
+
+class SimulatedCompass : public team_tracker::Compass {
+public:
+    explicit SimulatedCompass(SimulatedWalk& walk) : walk_(walk) {}
+    bool Read(std::uint16_t& heading) override;
+
+private:
+    SimulatedWalk& walk_;
+};
+
+// Runs from power-on, and knows the date only after the first GPS position.
+class SimulatedClock : public team_tracker::Clock {
+public:
+    static constexpr std::uint32_t kStartOfWalk = 1799053200;  // 4 January 2027, 09:00 UTC
+
+    explicit SimulatedClock(SimulatedWalk& walk) : walk_(walk) {}
+    void PowerOn() {
+        power_on_ = walk_.Seconds();
+        is_set_ = false;
+    }
+    std::uint32_t Uptime() override { return walk_.Seconds() - power_on_; }
+    bool Now(std::uint32_t& seconds) override;
+
+private:
+    SimulatedWalk& walk_;
+    std::uint32_t power_on_ = 0;
+    bool is_set_ = false;
+};

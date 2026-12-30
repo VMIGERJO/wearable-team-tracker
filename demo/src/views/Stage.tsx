@@ -1,0 +1,120 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import wide from "../diagram/team-tracker.svg?raw";
+import phone from "../diagram/team-tracker-phone.svg?raw";
+import type { Snapshot } from "../sim/walk.ts";
+import { liveTexts } from "./live-texts.ts";
+import { message } from "./status.ts";
+import type { WalkControl } from "./use-walk.ts";
+import { areas, order, type Part, partNames, phoneAreas, planned, type View } from "./views.ts";
+
+const label = "The system. Select a part to open it.";
+const withButtons = (svg: string, places: Record<Part, string>): string => {
+  const buttons = order.map(
+    (part) =>
+      `<path class="hit" data-open="${part}" d="${places[part]}" tabindex="0" role="button" aria-label="${partNames[part]}"/>`,
+  );
+  return planned
+    .reduce(
+      (text, name) =>
+        text.replace(`data-part="${name}"`, `data-part="${name}" class="is-planned"`),
+      svg,
+    )
+    .replace("<svg ", `<svg role="group" aria-label="${label}" `)
+    .replace("</svg>", `${buttons.join("")}</svg>`);
+};
+/** Both are on the page and the style sheet shows one, so a screen reader finds only that one. */
+const drawings = {
+  __html: `<div class="wide">${withButtons(wide, areas)}</div><div class="phone">${withButtons(phone, phoneAreas)}</div>`,
+};
+
+const gpsState = ({ powered, gpsBlocked, jumping }: Snapshot): "ok" | "none" | "jump" => {
+  if (gpsBlocked || !powered) return "none";
+  return jumping ? "jump" : "ok";
+};
+
+const partOf = (target: EventTarget | null): Part | undefined =>
+  target instanceof Element
+    ? ((target.getAttribute("data-open") as Part | null) ?? undefined)
+    : undefined;
+
+function Status({ control }: { control: WalkControl }): ComponentChildren {
+  const { state, act, startOver } = control;
+  const { title, text, attention } = message(state);
+  return (
+    <section className={attention ? "status attention" : "status"} aria-label="Status">
+      <p aria-live="polite">
+        <strong>{title}</strong> <span>{text}</span>
+      </p>
+      {!state.powered && (
+        <button type="button" onClick={() => act((walk) => walk.switchOn())}>
+          Switch it on
+        </button>
+      )}
+      {state.powered && state.full && (
+        <button type="button" onClick={startOver}>
+          Start over
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** The drawing. It stays in view, and a click on a part opens it below. */
+export function Stage(props: {
+  control: WalkControl;
+  view: View;
+  open: (view: View) => void;
+}): ComponentChildren {
+  const { control, view, open } = props;
+  const { state } = control;
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    for (const [name, text] of Object.entries(liveTexts(state))) {
+      for (const element of box.current?.querySelectorAll(`[data-live="${name}"]`) ?? []) {
+        element.textContent = text;
+      }
+    }
+  }, [state]);
+
+  useEffect(() => {
+    for (const part of box.current?.querySelectorAll(".hit") ?? []) {
+      part.setAttribute("aria-pressed", String(part.getAttribute("data-open") === view));
+    }
+  }, [view]);
+
+  // The parts come from the drawing's own file, so they get their events here.
+  useEffect(() => {
+    const strip = box.current;
+    const choose = (event: Event): void => {
+      const part = partOf(event.target);
+      if (!part) return;
+      event.preventDefault();
+      open(part === view ? "overview" : part);
+    };
+    const press = (event: KeyboardEvent): void => {
+      if (event.key === "Enter" || event.key === " ") choose(event);
+    };
+    strip?.addEventListener("click", choose);
+    strip?.addEventListener("keydown", press);
+    return () => {
+      strip?.removeEventListener("click", choose);
+      strip?.removeEventListener("keydown", press);
+    };
+  }, [view, open]);
+
+  return (
+    <div className="stage drawing">
+      <div
+        ref={box}
+        className="strip"
+        data-power={state.powered ? "on" : "off"}
+        data-gps={gpsState(state)}
+        data-walker={state.standing ? "standing" : "walking"}
+        dangerouslySetInnerHTML={drawings}
+      />
+      <Status control={control} />
+    </div>
+  );
+}

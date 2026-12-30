@@ -1,0 +1,52 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+#include "device_kit/hash_log.hpp"
+#include "team_tracker/position.hpp"
+
+namespace team_tracker {
+
+inline constexpr std::uint32_t kSecondsPerPoint = 2;
+inline constexpr std::size_t kPointsPerSlot = 5;
+
+// The start or end of a walk.
+struct WalkMark {
+    bool is_start = true;
+    std::uint16_t walk = 0;
+    std::uint32_t time = 0;
+    bool clock_was_set = false;  // otherwise the time is in seconds since power-on
+    std::uint64_t device_id = 0;
+};
+
+struct TrackPoint {
+    bool has_position = false;
+    Position position;
+};
+
+// Up to ten seconds of a walk: one point every two seconds, without gaps.
+struct TrackPart {
+    std::uint16_t walk = 0;
+    std::uint32_t time = 0;  // of the first point
+    bool clock_was_set = false;
+    std::size_t count = 0;
+    std::array<TrackPoint, kPointsPerSlot> points{};
+    std::uint8_t steps = 0;    // since the part before
+    bool has_heading = false;
+    std::uint16_t heading = 0;  // the average, in hundredths of a degree from magnetic north
+};
+
+// The device's own 32 bytes of a slot. docs/track.md has the layout.
+device_kit::SlotBytes Encode(const WalkMark& mark);
+// Returns false when the points are too far apart for one slot.
+bool Encode(const TrackPart& part, device_kit::SlotBytes& slot);
+
+enum class SlotKind { kUnknown, kMark, kPart };
+SlotKind KindOf(const device_kit::SlotBytes& slot);
+bool IsKnownSlot(const device_kit::SlotBytes& slot);
+WalkMark DecodeMark(const device_kit::SlotBytes& slot);
+TrackPart DecodePart(const device_kit::SlotBytes& slot);
+
+}  // namespace team_tracker

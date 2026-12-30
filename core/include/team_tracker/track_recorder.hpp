@@ -1,0 +1,67 @@
+#pragma once
+
+#include <cstdint>
+
+#include "device_kit/hash_log.hpp"
+#include "team_tracker/track.hpp"
+
+namespace team_tracker {
+
+enum class RecordStatus {
+    kOk,
+    kNotStarted,  // no walk is being recorded
+    kFull,
+    kStorageError,
+};
+
+struct PointTime {
+    std::uint32_t seconds = 0;
+    bool clock_was_set = false;
+};
+
+// Gathers points and stores them per ten seconds, so a power cut loses at most the last ten (TT-14).
+class TrackRecorder {
+public:
+    TrackRecorder(device_kit::FlashDevice& flash, device_kit::Sha256 sha256,
+                  std::uint64_t device_id)
+        : log_(flash, sha256, IsKnownSlot), device_id_(device_id) {}
+
+    // Call after every start of the device. A walk that was under way goes on. Passes everything
+    // that is stored to `sink`, if there is one.
+    RecordStatus Mount(device_kit::SlotSink* sink = nullptr);
+
+    bool IsRecording() const { return recording_; }
+    std::uint16_t Walk() const { return walk_; }
+
+    RecordStatus Start(const PointTime& time);
+    // Also stores the points that were still waiting.
+    RecordStatus Stop(const PointTime& time);
+
+    // Call every kSecondsPerPoint. `steps` counts since the last call, and `heading` is null without
+    // a compass. After an error the waiting points are kept, and the next call first tries to store
+    // them again. If that fails too, its own point is lost.
+    RecordStatus Add(const PointTime& time, const TrackPoint& point, std::uint32_t steps,
+                     const std::uint16_t* heading);
+
+    const TrackPart& Waiting() const { return part_; }
+    const device_kit::HashLog& Log() const { return log_; }
+    device_kit::HashLog& Log() { return log_; }
+
+private:
+    bool BelongsToPart(const PointTime& time) const;
+    void Gather(std::uint32_t steps, const std::uint16_t* heading);
+    RecordStatus StorePart();
+    RecordStatus Store(device_kit::SlotBytes slot);
+
+    device_kit::HashLog log_;
+    std::uint64_t device_id_;
+    bool recording_ = false;
+    std::uint16_t walk_ = 0;
+    TrackPart part_;
+    // The sum of the directions of all headings in the part. An average of the numbers themselves
+    // would go wrong around north, between 359 and 1.
+    float heading_north_ = 0.0F;
+    float heading_east_ = 0.0F;
+};
+
+}  // namespace team_tracker

@@ -1,0 +1,319 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import {
+  type Acceleration,
+  type Place,
+  type Point,
+  SAMPLES_PER_SECOND,
+  type TrackPart,
+  type Wood,
+} from "./types.ts";
+
+/** Thrown through the device code when the power fails. The device instance is then finished. */
+export class PowerCut extends Error {}
+
+const POWER_CUT = 2;
+/** Starts the C++ global objects. The compiler picks this name. */
+const INITIALIZE = "_initialize";
+const SAMPLE_BYTES = 6;
+/** The page shows this much of the motion sensor. */
+const SAMPLES_SHOWN = 4 * SAMPLES_PER_SECOND;
+
+interface HardwareExports {
+  memory: WebAssembly.Memory;
+  [INITIALIZE]?: () => void;
+  create: (sectors: number, seed: number) => void;
+  transfer_address: () => number;
+  flash_size: () => number;
+  flash_read: (offset: number, size: number) => number;
+  flash_write: (offset: number, size: number) => number;
+  flash_erase: (offset: number) => number;
+  illegal_writes: () => number;
+  cut_power_after: (steps: number) => void;
+  power_on: () => void;
+  advance_second: () => void;
+  set_standing: (standing: number) => void;
+  block_gps: (blocked: number) => void;
+  jump_gps: (seconds: number) => void;
+  gps_read: () => number;
+  gps_latitude: () => number;
+  gps_longitude: () => number;
+  motion_read: (max: number) => number;
+  compass_read: () => number;
+  uptime: () => number;
+  unix_time: () => number;
+  true_east: () => number;
+  true_north: () => number;
+  true_direction: () => number;
+  true_steps: () => number;
+  path_length: () => number;
+  path_east: (distance: number) => number;
+  path_north: (distance: number) => number;
+  wood_count: () => number;
+  wood_east: (wood: number) => number;
+  wood_north: (wood: number) => number;
+  wood_radius: (wood: number) => number;
+  east_of: (latitude: number, longitude: number) => number;
+  north_of: (latitude: number, longitude: number) => number;
+}
+
+interface DeviceExports {
+  memory: WebAssembly.Memory;
+  [INITIALIZE]?: () => void;
+  boot: () => number;
+  second: () => number;
+  read_new: () => number;
+  show_waiting: () => void;
+  has_position: () => number;
+  latitude: () => number;
+  longitude: () => number;
+  satellites: () => number;
+  steps: () => number;
+  heading: () => number;
+  refused: () => number;
+  damaged_count: () => number;
+  capacity: () => number;
+  free_slots: () => number;
+}
+
+export interface Modules {
+  device: WebAssembly.Module;
+  hardware: WebAssembly.Module;
+}
+
+/** The C++ library may ask for operating system calls, such as writing an error. None are needed. */
+function systemCalls(module: WebAssembly.Module): WebAssembly.Imports {
+  const calls: Record<string, WebAssembly.ModuleImports> = {};
+  for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) {
+    if (from === "board" || kind !== "function") continue;
+    (calls[from] ??= {})[name] = () => {
+      throw new Error(`The simulation stopped in ${name}`);
+    };
+  }
+  return calls;
+}
+
+/** The simulated walker, sensors and flash. They outlive the device, as real parts do. */
+export class Hardware {
+  readonly #exports: HardwareExports;
+  /** What the device took from the motion sensor, oldest first. */
+  readonly samples: Acceleration[] = [];
+  /** What the GPS receiver last gave the device. */
+  lastFix: Point;
+
+  constructor(modules: Modules, sectors: number, seed: number) {
+    const instance = new WebAssembly.Instance(modules.hardware, systemCalls(modules.hardware));
+    this.#exports = instance.exports as unknown as HardwareExports;
+    this.#exports[INITIALIZE]?.();
+    this.#exports.create(sectors, seed);
+  }
+
+  /** Cuts the power after this many more bytes have been written. */
+  cutPowerAfter(bytes: number): void {
+    this.#exports.cut_power_after(bytes);
+  }
+  powerOn(): void {
+    this.#exports.power_on();
+    this.samples.length = 0;
+  }
+  advanceSecond(): void {
+    this.#exports.advance_second();
+    this.lastFix = undefined;
+  }
+  setStanding(standing: boolean): void {
+    this.#exports.set_standing(Number(standing));
+  }
+  blockGps(blocked: boolean): void {
+    this.#exports.block_gps(Number(blocked));
+  }
+  jumpGps(seconds: number): void {
+    this.#exports.jump_gps(seconds);
+  }
+  /** Writes that broke the rules of flash memory. Must stay 0. */
+  get illegalWrites(): number {
+    return this.#exports.illegal_writes();
+  }
+
+  /** Where the walker really is. The device never gets this. */
+  get truePlace(): Place {
+    return { east: this.#exports.true_east(), north: this.#exports.true_north() };
+  }
+  get trueDirection(): number {
+    return this.#exports.true_direction();
+  }
+  get trueSteps(): number {
+    return this.#exports.true_steps();
+  }
+
+  /** The invented footpath, as a place for every few metres. */
+  get path(): Place[] {
+    const every = 8;
+    const { path_length: length, path_east: east, path_north: north } = this.#exports;
+    return Array.from({ length: Math.ceil(length() / every) }, (_, i) => ({
+      east: east(i * every),
+      north: north(i * every),
+    }));
+  }
+  get woods(): Wood[] {
+    const chip = this.#exports;
+    return Array.from({ length: chip.wood_count() }, (_, i) => ({
+      middle: { east: chip.wood_east(i), north: chip.wood_north(i) },
+      radius: chip.wood_radius(i),
+    }));
+  }
+  toPlace(latitude: number, longitude: number): Place {
+    return {
+      east: this.#exports.east_of(latitude, longitude),
+      north: this.#exports.north_of(latitude, longitude),
+    };
+  }
+
+  /** The functions that the device calls instead of real chips. */
+  board(deviceMemory: () => WebAssembly.Memory): WebAssembly.ModuleImports {
+    const chip = this.#exports;
+    const transfer = (size: number): Uint8Array =>
+      new Uint8Array(chip.memory.buffer, chip.transfer_address(), size);
+    const inDevice = (address: number, size: number): Uint8Array =>
+      new Uint8Array(deviceMemory().buffer, address, size);
+    const orPowerCut = (result: number): number => {
+      if (result === POWER_CUT) throw new PowerCut();
+      return result;
+    };
+    return {
+      flash_size: chip.flash_size,
+      flash_read: (offset: number, address: number, size: number) => {
+        const result = chip.flash_read(offset, size);
+        if (result) inDevice(address, size).set(transfer(size));
+        return result;
+      },
+      flash_write: (offset: number, address: number, size: number) => {
+        transfer(size).set(inDevice(address, size));
+        return orPowerCut(chip.flash_write(offset, size));
+      },
+      flash_erase: (offset: number) => orPowerCut(chip.flash_erase(offset)),
+      sha256: (address: number, size: number, out: number) => {
+        inDevice(out, 32).set(sha256(inDevice(address, size)));
+        return 1;
+      },
+      gps_read: (latitude: number, longitude: number) => {
+        const satellites = chip.gps_read();
+        if (satellites > 0) {
+          const position = [chip.gps_latitude(), chip.gps_longitude()] as const;
+          const memory = new DataView(deviceMemory().buffer);
+          memory.setInt32(latitude, position[0], true);
+          memory.setInt32(longitude, position[1], true);
+          this.lastFix = this.toPlace(...position);
+        }
+        return satellites;
+      },
+      motion_read: (address: number, max: number) => {
+        const count = chip.motion_read(max);
+        const bytes = transfer(count * SAMPLE_BYTES).slice();
+        inDevice(address, bytes.length).set(bytes);
+        this.#remember(new Int16Array(bytes.buffer));
+        return count;
+      },
+      compass_read: chip.compass_read,
+      uptime: chip.uptime,
+      unix_time: chip.unix_time,
+    };
+  }
+
+  #remember(numbers: Int16Array): void {
+    for (let i = 0; i + 2 < numbers.length; i += 3) {
+      this.samples.push([numbers[i] ?? 0, numbers[i + 1] ?? 0, numbers[i + 2] ?? 0]);
+    }
+    this.samples.splice(0, this.samples.length - SAMPLES_SHOWN);
+  }
+}
+
+/** One run of the device, from power on to power off. */
+export class Device {
+  readonly #exports: DeviceExports;
+  readonly #hardware: Hardware;
+  #parts: TrackPart[] = [];
+
+  /** Throws a PowerCut if the power fails while it starts. */
+  constructor(modules: Modules, hardware: Hardware) {
+    this.#hardware = hardware;
+    const board = {
+      ...hardware.board(() => this.#exports.memory),
+      // Where a walk starts and ends. The demo has one walk, so it needs nothing from this.
+      on_mark: () => {},
+      on_part: (slot: number, time: number, ...rest: [set: number, ...number[]]) => {
+        // The number of points is not needed: they follow one by one.
+        const [clockWasSet, , steps = 0, heading = -1] = rest;
+        this.#parts.push({
+          slot,
+          time,
+          clockWasSet: clockWasSet !== 0,
+          points: [],
+          steps,
+          heading: heading < 0 ? undefined : heading,
+        });
+      },
+      on_point: (hasPosition: number, latitude: number, longitude: number) => {
+        this.#parts
+          .at(-1)
+          ?.points.push(hasPosition ? hardware.toPlace(latitude, longitude) : undefined);
+      },
+    };
+    const instance = new WebAssembly.Instance(modules.device, {
+      ...systemCalls(modules.device),
+      board,
+    });
+    this.#exports = instance.exports as unknown as DeviceExports;
+    this.#exports[INITIALIZE]?.();
+    this.#check(this.#exports.boot());
+  }
+
+  #check(status: number): void {
+    if (status !== 0) throw new Error(`The device reported status ${status}`);
+  }
+
+  /** Reads the sensors, and stores the track once there are ten seconds of it. */
+  second(): void {
+    this.#check(this.#exports.second());
+  }
+
+  /** What was stored since the last call, read back from the flash. The first time all of it. */
+  readNew(): TrackPart[] {
+    this.#parts = [];
+    this.#check(this.#exports.read_new());
+    return this.#parts;
+  }
+
+  /** The points that are only in memory, and would be lost now. */
+  get waiting(): Point[] {
+    this.#parts = [];
+    this.#exports.show_waiting();
+    return this.#parts[0]?.points ?? [];
+  }
+
+  /** Where the device thinks it is. */
+  get here(): Point {
+    if (!this.#exports.has_position()) return undefined;
+    return this.#hardware.toPlace(this.#exports.latitude(), this.#exports.longitude());
+  }
+  get satellites(): number {
+    return this.#exports.satellites();
+  }
+  /** Since the power came on. */
+  get steps(): number {
+    return this.#exports.steps();
+  }
+  /** Degrees from magnetic north. */
+  get heading(): number {
+    return this.#exports.heading() / 100;
+  }
+  /** GPS positions that nobody can have reached, since the power came on. */
+  get refused(): number {
+    return this.#exports.refused();
+  }
+  get memory(): { capacity: number; free: number; damaged: number } {
+    return {
+      capacity: this.#exports.capacity(),
+      free: this.#exports.free_slots(),
+      damaged: this.#exports.damaged_count(),
+    };
+  }
+}

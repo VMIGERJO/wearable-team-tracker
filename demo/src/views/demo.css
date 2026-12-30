@@ -1,0 +1,571 @@
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.stack,
+.hundred,
+.parts,
+.walk-map {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.tag {
+  align-self: start;
+  padding: 0.15rem 0.6rem;
+  border: 2px dashed var(--muted);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+:is(.numbers, .results) dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.numbers dd {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.bytes {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The map: line and shape differ as well as colour. */
+.walk-map {
+  gap: 0.75rem;
+}
+.map-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.walk-map svg {
+  display: block;
+  width: 100%;
+  max-height: 80vh;
+  background: var(--inset);
+  border-radius: var(--radius);
+}
+.walk-map .ground {
+  fill: var(--inset);
+}
+.walk-map .wood {
+  fill: color-mix(in srgb, #4c8c4a 24%, var(--inset));
+}
+.walk-map .water {
+  fill: color-mix(in srgb, #3b82c4 26%, var(--inset));
+}
+.walk-map .way {
+  fill: none;
+  stroke: var(--panel);
+  stroke-linejoin: round;
+}
+.walk-map path:not(.way, .water) {
+  vector-effect: non-scaling-stroke;
+}
+.walk-map .track {
+  fill: none;
+  stroke: var(--data);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.walk-map .fix {
+  fill: var(--second);
+}
+.walk-map .refused {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+.walk-map .waiting {
+  fill: none;
+  stroke: var(--data);
+  stroke-width: 2;
+}
+.walk-map .walker {
+  fill: var(--text);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.map-text text {
+  font-size: 20px;
+  fill: var(--muted);
+}
+.map-text .scale {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  max-width: 48rem;
+}
+.plot text {
+  font-size: 13px;
+  fill: var(--muted);
+}
+.plot .grid {
+  stroke: var(--line);
+}
+.plot .data {
+  fill: none;
+  stroke: var(--data);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.legend li::before {
+  content: "";
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: var(--radius);
+}
+.legend .record::before {
+  background: var(--data);
+}
+.legend .unmeasured::before {
+  background: linear-gradient(var(--panel), var(--panel)) center / 60% 2px no-repeat var(--data);
+}
+.legend .free::before {
+  background: var(--inset);
+}
+.legend :is(.torn, .refused)::before {
+  content: "✕";
+  display: grid;
+  place-items: center;
+  color: var(--second);
+  font-weight: 700;
+  line-height: 0.85rem;
+}
+.legend .refused::before {
+  color: var(--danger);
+}
+.legend .track::before {
+  width: 1.75rem;
+  height: 0;
+  border-top: 3px solid var(--data);
+}
+.legend :is(.fix, .place, .waiting)::before {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--second);
+}
+.legend .place::before {
+  width: 0.85rem;
+  height: 0.85rem;
+  background: var(--text);
+}
+.legend .waiting::before {
+  border: 2px solid var(--data);
+  background: none;
+}
+.memory svg {
+  display: block;
+  width: 100%;
+}
+.memory .record {
+  fill: var(--data);
+}
+.memory .free {
+  fill: var(--inset);
+}
+.memory .unmeasured {
+  fill: none;
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.memory .torn {
+  fill: none;
+  stroke: var(--second);
+  stroke-width: 2;
+}
+
+/* The rules for the drawing are the same as in the style sheet of the personal website. */
+.drawing {
+  margin: 0;
+}
+.drawing svg {
+  display: block;
+}
+.drawing text {
+  font-size: 16px;
+  font-weight: 700;
+  fill: var(--text);
+}
+.drawing .small {
+  font-size: 13.5px;
+  font-weight: 400;
+  fill: var(--muted);
+}
+.drawing .reading {
+  font-size: 18px;
+  fill: var(--panel);
+}
+.drawing :is(.shape, .soft, .cold, .line) {
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.drawing .shape {
+  fill: var(--panel);
+}
+.drawing .soft {
+  fill: var(--inset);
+}
+.drawing .cold {
+  fill: color-mix(in srgb, var(--data) 25%, var(--panel));
+}
+.drawing .line {
+  fill: none;
+}
+.drawing .thin {
+  stroke-width: 1.5;
+}
+.drawing .wire {
+  stroke: var(--second);
+}
+.drawing .probe {
+  fill: var(--second);
+}
+.drawing :is(.wave, .graph) {
+  stroke: var(--data);
+}
+.drawing .solid {
+  fill: var(--text);
+}
+.drawing .screen {
+  fill: var(--data);
+}
+.drawing .band {
+  fill: color-mix(in srgb, var(--data) 18%, transparent);
+}
+.drawing .lead {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+/* Not built yet: dashed and grey, so it differs without its colour too. */
+.drawing .is-planned :is(.shape, .line) {
+  stroke: var(--muted);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 5;
+  fill: none;
+}
+.drawing .is-planned :is(.solid, .probe) {
+  fill: var(--muted);
+}
+.drawing .is-planned .band {
+  fill: var(--inset);
+}
+.drawing .is-planned text {
+  fill: var(--muted);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+}
+.about > div {
+  flex: 1 1 20rem;
+  max-width: 46rem;
+}
+.about h2 {
+  margin-bottom: 0.3rem;
+}
+.results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.results dd {
+  font-size: 1.5rem;
+}
+
+.parts ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.parts .kind {
+  margin-top: auto;
+  font-weight: 700;
+}
+.real {
+  background: var(--data);
+  color: var(--panel);
+}
+.stand-in {
+  border-color: var(--data);
+  background: var(--inset);
+}
+
+/* The drawing that stays in view. */
+.top-of-stage {
+  margin-bottom: -1rem;
+}
+.stage {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-radius: var(--radius);
+  box-shadow: 0 0.5rem 0.75rem -0.5rem rgb(0 0 0 / 0.35);
+}
+.strip {
+  padding: 0.5rem 1rem;
+}
+.strip svg {
+  width: 100%;
+  height: auto;
+  max-height: clamp(14rem, 41vh, 24rem);
+}
+.drawing text {
+  pointer-events: none;
+}
+.strip text:not(.small, .reading) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.drawing .hit {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  cursor: pointer;
+  outline: none;
+}
+.drawing .hit:hover {
+  fill: color-mix(in srgb, var(--data) 10%, transparent);
+}
+.drawing .hit[aria-pressed="true"] {
+  fill: color-mix(in srgb, var(--data) 14%, transparent);
+  stroke: var(--data);
+}
+.drawing .hit:focus-visible {
+  stroke: var(--second);
+  stroke-width: 3;
+}
+/* The drawing follows what happens. */
+.strip[data-power="off"] [data-name="tracker"] .screen,
+.strip[data-power="off"] [data-name="walker"] .screen {
+  fill: var(--inset);
+}
+.strip[data-power="off"] [data-name="tracker"] :is(.line, .shape) {
+  stroke: var(--muted);
+}
+.strip[data-gps="none"] [data-part="gps"] .wave {
+  stroke: var(--muted);
+  stroke-dasharray: 1 9;
+}
+.strip[data-gps="jump"] [data-part="gps"] .wave {
+  stroke: var(--danger);
+  stroke-width: 4;
+}
+.strip[data-walker="standing"] [data-name="steps"] .solid,
+.strip[data-power="off"] [data-name="steps"] .solid {
+  fill: var(--line);
+}
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: 0.35rem 1.5rem;
+  background: var(--banner);
+  color: var(--on-banner);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.status strong {
+  margin-right: 0.35rem;
+  font-size: 1rem;
+}
+.status.attention {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.status button {
+  flex: none;
+  min-height: 2.5rem;
+  background: var(--on-accent);
+  color: #fff;
+}
+.opened {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.path button {
+  background: var(--panel);
+}
+.try {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.try-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.try-head .row {
+  gap: 0;
+}
+.try {
+  padding-block: 0.75rem 1rem;
+}
+.status-text {
+  display: none;
+}
+.try ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.try li {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  line-height: 1.45;
+}
+.try .is-on {
+  background: var(--data);
+  color: var(--panel);
+}
+.folded summary {
+  padding: 0.75rem 1.5rem;
+  background: var(--panel);
+  border-radius: var(--radius);
+  font-weight: 700;
+  cursor: pointer;
+}
+.folded[open] summary {
+  margin-bottom: 1rem;
+}
+.strip .phone {
+  display: none;
+}
+/* A phone has its own drawing, in two rows. Its units are pixels on a screen of 390 wide. */
+@media (max-width: 48rem) {
+  .strip {
+    padding: 0.25rem 0;
+  }
+  .strip .wide {
+    display: none;
+  }
+  .strip .phone {
+    display: block;
+  }
+  .strip svg {
+    max-width: 34rem;
+    max-height: 46vh;
+    margin-inline: auto;
+  }
+  .phone text:not(.small, .reading) {
+    font-size: 13px;
+  }
+  .strip .phone .small {
+    font-size: 12px;
+  }
+  .phone .reading {
+    font-size: 13px;
+  }
+  .phone :is(.shape, .soft, .cold, .line) {
+    stroke-width: 2;
+  }
+  .phone .thin {
+    stroke-width: 1.2;
+  }
+  .phone .hit {
+    stroke-width: 1.5;
+  }
+  .stage {
+    margin-inline: -1rem;
+  }
+  .status {
+    min-height: 2.75rem;
+    padding-inline: 1rem;
+  }
+  .status span {
+    display: none;
+  }
+  .status-text {
+    display: block;
+  }
+  .path button {
+    flex: 1 1 auto;
+    padding-inline: 0.75rem;
+  }
+}
+/* Too low to give half of it to the drawing. */
+@media (max-height: 34rem) {
+  .stage {
+    position: static;
+  }
+}
+
+.opened > * {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 48rem) {
+  .plot text {
+    font-size: 22px;
+  }
+  .map-text text {
+    font-size: 34px;
+  }
+  .walk-map .walker > * {
+    transform: scale(1.8);
+  }
+}

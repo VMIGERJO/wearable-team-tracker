@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380">
+<!-- The drawing for wide screens. The same file is in wearable-team-tracker (demo/src/diagram) and personal-website (content/portfolio). The demo fills in the data-live texts. -->
+<path class="lead" d="M124 158L450 122M124 180L450 262"/>
+<g data-name="walker">
+<path class="line" d="M98 150l-26 40 14 26M128 150l22 42 24-14"/>
+<path class="line" d="M106 218l-10 48-32 44M120 218l24 44 2 54"/>
+<path class="solid" d="M58 306l18 12-6 6-18-10zM138 314h26v8h-26z"/>
+<rect class="soft" x="90" y="136" width="46" height="88" rx="14"/>
+<circle class="shape" cx="116" cy="110" r="21"/>
+<rect class="screen" x="103" y="156" width="20" height="26" rx="3"/>
+<path class="line thin" d="M36 326h144"/>
+<text class="small" x="118" y="348" text-anchor="middle">worn on a vest</text>
+</g>
+<g data-part="gps">
+<rect class="cold" x="226" y="34" width="40" height="24" rx="2"/>
+<rect class="cold" x="308" y="34" width="40" height="24" rx="2"/>
+<path class="line" d="M266 46h12M296 46h12"/>
+<path class="line thin" d="M246 34v24M328 34v24"/>
+<rect class="shape" x="276" y="30" width="22" height="32" rx="3"/>
+<path class="line wave" d="M372 36a26 26 0 0 1 6 24M388 26a46 46 0 0 1 8 44M404 16a66 66 0 0 1 10 64"/>
+<text x="287" y="92" text-anchor="middle">GPS</text>
+<text class="small" data-live="gps" x="287" y="111" text-anchor="middle">where you are</text>
+</g>
+<g data-part="steps-and-compass" transform="translate(10)">
+<g data-name="steps">
+<path class="solid" d="M232 302a7 13 12 1 1 14 3l-3 7-10-2zM231 315l11 3a6 6 0 0 1-12 0z"/>
+<path class="solid" d="M256 284a7 13 12 1 1 14 3l-3 7-10-2zM255 297l11 3a6 6 0 0 1-12 0z"/>
+</g>
+<circle class="shape" cx="332" cy="293" r="26"/>
+<path class="probe" d="M332 273l7 20h-14z"/>
+<path class="solid" d="M332 313l7-20h-14z"/>
+<path class="line" d="M370 288h56"/>
+<path class="solid" d="M439 288l-13-6v12z"/>
+<text x="292" y="346" text-anchor="middle">Steps and compass</text>
+<text class="small" data-live="steps" x="292" y="365" text-anchor="middle">which way, and how far</text>
+</g>
+<g data-name="tracker">
+<path class="line" d="M560 110V62"/>
+<circle class="solid" cx="560" cy="58" r="5"/>
+<rect class="shape" x="452" y="110" width="130" height="190" rx="14"/>
+<rect class="screen" x="466" y="126" width="102" height="38" rx="3"/>
+<text class="reading" data-live="clock" x="517" y="151" text-anchor="middle">09:14</text>
+<rect class="band" x="466" y="174" width="102" height="66" rx="3"/>
+<path class="line graph" d="M476 228l18-14 16 6 14-20 18 4 12-14"/>
+<circle class="probe" cx="554" cy="190" r="6"/>
+<circle class="shape" cx="490" cy="269" r="11"/>
+<circle class="shape" cx="544" cy="269" r="11"/>
+<text x="517" y="330" text-anchor="middle">Tracker</text>
+<text class="small" x="517" y="349" text-anchor="middle">a point every 2 seconds</text>
+</g>
+<g data-part="track-log">
+<path class="line" d="M582 226h48"/>
+<path class="solid" d="M643 226l-13-6v12z"/>
+<path class="line" d="M676 166v-14M702 166v-14M728 166v-14M754 166v-14M676 290v14M702 290v14M728 290v14M754 290v14"/>
+<rect class="shape" x="652" y="166" width="126" height="124" rx="6"/>
+<rect class="screen" x="664.0" y="178.0" width="22" height="22" rx="2"/>
+<rect class="screen" x="690.67" y="178.0" width="22" height="22" rx="2"/>
+<rect class="screen" x="717.34" y="178.0" width="22" height="22" rx="2"/>
+<rect class="screen" x="744.01" y="178.0" width="22" height="22" rx="2"/>
+<rect class="screen" x="664.0" y="204.7" width="22" height="22" rx="2"/>
+<rect class="screen" x="690.67" y="204.7" width="22" height="22" rx="2"/>
+<rect class="screen" x="717.34" y="204.7" width="22" height="22" rx="2"/>
+<rect class="screen" x="744.01" y="204.7" width="22" height="22" rx="2"/>
+<rect class="screen" x="664.0" y="231.34" width="22" height="22" rx="2"/>
+<rect class="screen" x="690.67" y="231.34" width="22" height="22" rx="2"/>
+<rect class="band" x="717.34" y="231.34" width="22" height="22" rx="2"/>
+<rect class="band" x="744.01" y="231.34" width="22" height="22" rx="2"/>
+<rect class="band" x="664.0" y="258.01" width="22" height="22" rx="2"/>
+<rect class="band" x="690.67" y="258.01" width="22" height="22" rx="2"/>
+<rect class="band" x="717.34" y="258.01" width="22" height="22" rx="2"/>
+<rect class="band" x="744.01" y="258.01" width="22" height="22" rx="2"/>
+<text x="715" y="330" text-anchor="middle">Stored track</text>
+<text class="small" data-live="stored" x="715" y="349" text-anchor="middle">survives power cuts</text>
+</g>
+<g data-part="routes-app">
+<path class="line" d="M778 236h42"/>
+<path class="solid" d="M833 236l-13-6v12z"/>
+<rect class="shape" x="856" y="176" width="150" height="100" rx="6"/>
+<path class="shape" d="M846 284h170l14 16h-198z"/>
+<rect class="band" x="868" y="188" width="126" height="76"/>
+<path class="line graph" d="M880 250l20-20 24 6 14-26 26 8 16-18"/>
+<text x="931" y="330" text-anchor="middle">Routes app</text>
+<text class="small" x="931" y="349" text-anchor="middle">routes in, walks out</text>
+</g>
+<g data-part="teammates">
+<path class="line wave" d="M576 46a18 18 0 0 1 0 24M590 36a34 34 0 0 1 0 44M604 26a50 50 0 0 1 0 64"/>
+<path class="line" d="M632 58h452q40 0 40 40v24"/>
+<path class="solid" d="M1124 136l-6-13h12z"/>
+<circle class="shape" cx="1092" cy="172" r="14"/>
+<rect class="shape" x="1077" y="190" width="30" height="56" rx="10"/>
+<path class="line" d="M1086 246l-6 48M1098 246l8 48"/>
+<circle class="shape" cx="1152" cy="172" r="14"/>
+<rect class="shape" x="1137" y="190" width="30" height="56" rx="10"/>
+<path class="line" d="M1146 246l-6 48M1158 246l8 48"/>
+<text x="1122" y="330" text-anchor="middle">Teammates</text>
+<text class="small" x="1122" y="349" text-anchor="middle">positions by radio</text>
+</g>
+</svg>

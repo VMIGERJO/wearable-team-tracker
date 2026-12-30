@@ -1,0 +1,40 @@
+# Track
+
+The device stores a point every 2 seconds for at least 12 hours, and a power cut loses at most the last 10 seconds (TT-14).
+
+## Five points at a time
+
+Flash is written in slots of 64 bytes, of which half is a checksum. One slot per point would need 1.4 MB for 12 hours. The device therefore keeps five points in memory and stores them together. That is 277 kB for 12 hours. What is lost in a cut is the part that was not stored yet.
+
+| Bytes | Field |
+| --- | --- |
+| 0 | Marker, always `0x7A` |
+| 1 | Layout version (high half, now 1) and kind: 1 start of a walk, 2 end, 3 points |
+| 2 | Bits 0 to 4: which points have a position. Bit 5: the clock was set. Bit 6: there is a compass direction |
+| 3 | Number of points, 1 to 5 |
+| 4-7 | Time of the first point in seconds since 1970, or since power-on if the clock was not set |
+| 8-15 | Latitude and longitude of the first point that has a position, in millionths of a degree |
+| 16-27 | For the other four points: the difference with it, 12 bits for each number |
+| 28 | Steps since the slot before, at most 255 |
+| 29 | Average compass direction, 256 steps for a full circle |
+| 30-31 | Number of the walk |
+| 32-63 | SHA-256 of the previous slot's hash followed by bytes 0-31 |
+
+Numbers are stored lowest byte first. A millionth of a degree is about 11 cm, far less than the error of GPS. In a slot for the start or end of a walk, bytes 8 to 15 hold the device number.
+
+The time of a point follows from its place in the slot. A gap, a clock that was just set, or a point more than 227 m from the first one starts a new slot.
+
+## After a restart
+
+The log in [device-kit](https://github.com/VMIGERJO/device-kit) finds the last whole slot and skips a half-written one. If the last walk has no end, the device goes on with it. It has to search for GPS again first, so the track also misses the time without power and the search.
+
+## Positions that can't be right
+
+`JumpCheck` refuses a position that is further from the last good one than 25 m plus 8 m for each second. The point is then stored without a position. The limit grows with time, so a position that stays is believed after a while. A slow drift is not noticed.
+
+## Known limits
+
+- A full log refuses new points and keeps the old ones. Erasing walks that were copied to the routes app comes with M3.
+- After a failed write the device tries once more. If the memory keeps failing, points are lost, and nothing on the device shows that yet.
+- Steps are counted, but not used for the position until M6. The compass direction is stored as measured, without the correction for magnetic north.
+- How long reading the whole log takes after a restart is not measured on a chip.

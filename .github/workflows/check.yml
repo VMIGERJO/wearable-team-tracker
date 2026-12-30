@@ -1,0 +1,39 @@
+name: check
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev
+      - run: cmake -G Ninja -S . -B build
+      - run: cmake --build build
+      - run: ctest --test-dir build -j 4 --output-on-failure
+
+  # The page that runs the device code in a browser. Cloudflare builds and publishes it by itself.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.8
+      - run: bun install --frozen-lockfile
+      - run: bun run wasm
+      # Lets a computer without Emscripten run the page.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm
+          path: demo/src/wasm
+          retention-days: 7
+      - run: bun run check

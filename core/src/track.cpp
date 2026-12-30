@@ -1,0 +1,167 @@
+#include "team_tracker/track.hpp"
+
+#include "device_kit/byte_order.hpp"
+
+namespace team_tracker {
+namespace {
+
+using device_kit::GetNumber;
+using device_kit::PutNumber;
+using device_kit::SlotBytes;
+
+constexpr std::uint8_t kMarker = 0x7A;
+constexpr std::uint8_t kVersion = 1;
+enum Kind : std::uint8_t { kStart = 1, kEnd = 2, kPoints = 3 };
+
+constexpr std::uint8_t kClockWasSet = 1U << 5U;  // the bits below it say which points have a position
+constexpr std::uint8_t kHasHeading = 1U << 6U;
+
+// Stored positions are in 1e-6 of a degree, about 11 cm. Then the difference with the first one
+// fits in 12 bits up to 227 metres.
+constexpr std::int32_t kStep = 10;
+constexpr std::int32_t kMost = 2047;
+constexpr std::uint32_t kSignBit = 0x800;
+constexpr std::int32_t kTwelveBits = 0x1000;
+
+constexpr std::size_t kLatitude = 8;
+constexpr std::size_t kLongitude = 12;
+constexpr std::size_t kDifferences = 16;
+constexpr std::size_t kSteps = 28;
+constexpr std::size_t kHeading = 29;
+constexpr std::size_t kWalk = 30;
+
+std::int32_t Rounded(std::int32_t value) {
+    return (value >= 0 ? value + kStep / 2 : value - kStep / 2) / kStep;
+}
+
+SlotBytes Begin(Kind kind, std::uint32_t time, std::uint16_t walk) {
+    SlotBytes slot{};
+    slot[0] = kMarker;
+    slot[1] = static_cast<std::uint8_t>(kVersion << 4U | kind);
+    PutNumber(slot, 4, time);
+    PutNumber(slot, kWalk, walk);
+    return slot;
+}
+
+bool Fits(std::int32_t difference) { return difference >= -kMost && difference <= kMost; }
+
+// Two numbers of 12 bits in three bytes.
+void PutPair(SlotBytes& slot, std::size_t offset, std::int32_t first, std::int32_t second) {
+    const std::uint32_t both = (static_cast<std::uint32_t>(first) & 0xFFFU) |
+                               (static_cast<std::uint32_t>(second) & 0xFFFU) << 12U;
+    for (std::size_t i = 0; i < 3; ++i) {
+        slot[offset + i] = static_cast<std::uint8_t>(both >> (8U * i));
+    }
+}
+
+std::int32_t Signed(std::uint32_t twelve_bits) {
+    const auto value = static_cast<std::int32_t>(twelve_bits);
+    return (twelve_bits & kSignBit) != 0 ? value - kTwelveBits : value;
+}
+
+}  // namespace
+
+SlotBytes Encode(const WalkMark& mark) {
+    SlotBytes slot = Begin(mark.is_start ? kStart : kEnd, mark.time, mark.walk);
+    slot[2] = mark.clock_was_set ? kClockWasSet : 0;
+    PutNumber(slot, 8, mark.device_id);
+    return slot;
+}
+
+bool Encode(const TrackPart& part, SlotBytes& slot) {
+    slot = Begin(kPoints, part.time, part.walk);
+    std::uint8_t flags = 0;
+    Position first;
+    for (std::size_t i = 0; i < part.count; ++i) {
+        if (!part.points[i].has_position) {
+            continue;
+        }
+        const Position here{Rounded(part.points[i].position.latitude),
+                            Rounded(part.points[i].position.longitude)};
+        if (flags == 0) {
+            first = here;
+        }
+        flags = static_cast<std::uint8_t>(flags | 1U << i);
+        const std::int32_t north = here.latitude - first.latitude;
+        const std::int32_t east = here.longitude - first.longitude;
+        if (!Fits(north) || !Fits(east)) {
+            return false;
+        }
+        // The first point of a slot has no room for a difference. If it has no position, the base
+        // is that of a later point, which then has a difference of 0.
+        if (i > 0) {
+            PutPair(slot, kDifferences + 3 * (i - 1), north, east);
+        }
+    }
+    PutNumber(slot, kLatitude, static_cast<std::uint32_t>(first.latitude));
+    PutNumber(slot, kLongitude, static_cast<std::uint32_t>(first.longitude));
+    if (part.clock_was_set) {
+        flags |= kClockWasSet;
+    }
+    if (part.has_heading) {
+        flags |= kHasHeading;
+        // 256 steps for a full circle.
+        slot[kHeading] = static_cast<std::uint8_t>((part.heading * 256U + 18000U) / 36000U);
+    }
+    slot[2] = flags;
+    slot[3] = static_cast<std::uint8_t>(part.count);
+    slot[kSteps] = part.steps;
+    return true;
+}
+
+SlotKind KindOf(const SlotBytes& slot) {
+    if (slot[0] != kMarker || slot[1] >> 4U != kVersion) {
+        return SlotKind::kUnknown;
+    }
+    switch (slot[1] & 0xFU) {
+        case kStart:
+        case kEnd:
+            return SlotKind::kMark;
+        case kPoints:
+            return slot[3] >= 1 && slot[3] <= kPointsPerSlot ? SlotKind::kPart : SlotKind::kUnknown;
+        default:
+            return SlotKind::kUnknown;
+    }
+}
+
+bool IsKnownSlot(const SlotBytes& slot) { return KindOf(slot) != SlotKind::kUnknown; }
+
+WalkMark DecodeMark(const SlotBytes& slot) {
+    WalkMark mark;
+    mark.is_start = (slot[1] & 0xFU) == kStart;
+    mark.walk = GetNumber<std::uint16_t>(slot, kWalk);
+    mark.time = GetNumber<std::uint32_t>(slot, 4);
+    mark.clock_was_set = (slot[2] & kClockWasSet) != 0;
+    mark.device_id = GetNumber<std::uint64_t>(slot, 8);
+    return mark;
+}
+
+TrackPart DecodePart(const SlotBytes& slot) {
+    TrackPart part;
+    part.walk = GetNumber<std::uint16_t>(slot, kWalk);
+    part.time = GetNumber<std::uint32_t>(slot, 4);
+    part.clock_was_set = (slot[2] & kClockWasSet) != 0;
+    part.count = slot[3];
+    const auto latitude = static_cast<std::int32_t>(GetNumber<std::uint32_t>(slot, kLatitude));
+    const auto longitude = static_cast<std::int32_t>(GetNumber<std::uint32_t>(slot, kLongitude));
+    for (std::size_t i = 0; i < part.count; ++i) {
+        if ((std::uint32_t{slot[2]} >> i & 1U) == 0) {
+            continue;
+        }
+        std::uint32_t both = 0;
+        if (i > 0) {
+            for (std::size_t byte = 0; byte < 3; ++byte) {
+                both |= std::uint32_t{slot[kDifferences + 3 * (i - 1) + byte]} << (8U * byte);
+            }
+        }
+        part.points[i].has_position = true;
+        part.points[i].position = {(latitude + Signed(both & 0xFFFU)) * kStep,
+                                   (longitude + Signed(both >> 12U)) * kStep};
+    }
+    part.steps = slot[kSteps];
+    part.has_heading = (slot[2] & kHasHeading) != 0;
+    part.heading = static_cast<std::uint16_t>(slot[kHeading] * 36000U / 256U);
+    return part;
+}
+
+}  // namespace team_tracker

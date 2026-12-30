@@ -1,0 +1,185 @@
+#include "team_tracker/track_recorder.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace team_tracker {
+namespace {
+
+using device_kit::HashLog;
+using device_kit::LogStatus;
+using device_kit::SlotBytes;
+using device_kit::SlotSink;
+
+constexpr float kRadiansPerHundredth = 1.745329e-4F;
+
+// Remembers where the last walk stands, while it passes every slot on.
+class Tail : public SlotSink {
+public:
+    explicit Tail(SlotSink* next) : next_(next) {}
+
+    void OnSlot(const SlotBytes& slot) override {
+        last = slot;
+        if (KindOf(slot) == SlotKind::kMark) {
+            const WalkMark mark = DecodeMark(slot);
+            walk = mark.walk;
+            under_way = mark.is_start;
+        }
+        if (next_ != nullptr) {
+            next_->OnSlot(slot);
+        }
+    }
+
+    std::uint16_t walk = 0;
+    bool under_way = false;
+    SlotBytes last{};
+
+private:
+    SlotSink* next_;
+};
+
+bool SameData(const SlotBytes& a, const SlotBytes& b) {
+    return std::equal(a.begin(), a.begin() + device_kit::kHashOffset, b.begin());
+}
+
+RecordStatus Translate(LogStatus status) {
+    switch (status) {
+        case LogStatus::kOk:
+            return RecordStatus::kOk;
+        case LogStatus::kFull:
+            return RecordStatus::kFull;
+        default:
+            return RecordStatus::kStorageError;
+    }
+}
+
+}  // namespace
+
+RecordStatus TrackRecorder::Mount(SlotSink* sink) {
+    Tail tail(sink);
+    const LogStatus status = log_.Mount({}, &tail);
+    recording_ = status == LogStatus::kOk && tail.under_way;
+    walk_ = tail.walk;
+    part_ = {};
+    return Translate(status);
+}
+
+RecordStatus TrackRecorder::Start(const PointTime& time) {
+    WalkMark mark;
+    mark.is_start = true;
+    mark.walk = static_cast<std::uint16_t>(walk_ + 1U);
+    mark.time = time.seconds;
+    mark.clock_was_set = time.clock_was_set;
+    mark.device_id = device_id_;
+    const RecordStatus status = Store(Encode(mark));
+    if (status == RecordStatus::kOk) {
+        walk_ = mark.walk;
+        recording_ = true;
+        part_ = {};
+    }
+    return status;
+}
+
+RecordStatus TrackRecorder::Stop(const PointTime& time) {
+    if (!recording_) {
+        return RecordStatus::kNotStarted;
+    }
+    if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
+        return status;
+    }
+    WalkMark mark;
+    mark.is_start = false;
+    mark.walk = walk_;
+    mark.time = time.seconds;
+    mark.clock_was_set = time.clock_was_set;
+    mark.device_id = device_id_;
+    const RecordStatus status = Store(Encode(mark));
+    recording_ = status != RecordStatus::kOk;
+    return status;
+}
+
+RecordStatus TrackRecorder::Add(const PointTime& time, const TrackPoint& point, std::uint32_t steps,
+                                const std::uint16_t* heading) {
+    if (!recording_) {
+        return RecordStatus::kNotStarted;
+    }
+    if (part_.count > 0 && !BelongsToPart(time)) {
+        if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
+            return status;
+        }
+    }
+    if (part_.count == 0) {
+        part_.walk = walk_;
+        part_.time = time.seconds;
+        part_.clock_was_set = time.clock_was_set;
+    }
+    part_.points[part_.count] = point;
+    ++part_.count;
+    // A point too far from the others starts a slot of its own.
+    SlotBytes slot;
+    if (!Encode(part_, slot)) {
+        --part_.count;
+        if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
+            return status;
+        }
+        return Add(time, point, steps, heading);
+    }
+    Gather(steps, heading);
+    return part_.count == kPointsPerSlot ? StorePart() : RecordStatus::kOk;
+}
+
+// The time of a point follows from its place, so there can be no gap, and the clock can't change.
+bool TrackRecorder::BelongsToPart(const PointTime& time) const {
+    return part_.count < kPointsPerSlot && time.clock_was_set == part_.clock_was_set &&
+           time.seconds == part_.time + part_.count * kSecondsPerPoint;
+}
+
+void TrackRecorder::Gather(std::uint32_t steps, const std::uint16_t* heading) {
+    part_.steps = static_cast<std::uint8_t>(std::min<std::uint32_t>(part_.steps + steps, 255U));
+    if (heading == nullptr) {
+        return;
+    }
+    if (!part_.has_heading) {
+        heading_north_ = 0.0F;
+        heading_east_ = 0.0F;
+        part_.has_heading = true;
+    }
+    const float angle = static_cast<float>(*heading) * kRadiansPerHundredth;
+    heading_north_ += std::cos(angle);
+    heading_east_ += std::sin(angle);
+    const float average = std::atan2(heading_east_, heading_north_) / kRadiansPerHundredth;
+    part_.heading = static_cast<std::uint16_t>(
+        std::lround(average < 0.0F ? average + 36000.0F : average) % 36000);
+}
+
+RecordStatus TrackRecorder::StorePart() {
+    if (part_.count == 0) {
+        return RecordStatus::kOk;
+    }
+    SlotBytes slot;
+    if (!Encode(part_, slot)) {
+        return RecordStatus::kStorageError;
+    }
+    const RecordStatus status = Store(slot);
+    if (status == RecordStatus::kOk) {
+        part_ = {};
+    }
+    return status;
+}
+
+// After a failed write the slot may hold nothing, a part or everything. Only a new scan can tell,
+// so it looks before it tries once more.
+RecordStatus TrackRecorder::Store(SlotBytes slot) {
+    LogStatus status = log_.Append(slot);
+    if (status == LogStatus::kOk || status == LogStatus::kFull) {
+        return Translate(status);
+    }
+    Tail tail(nullptr);
+    status = log_.Mount({}, &tail);
+    if (status == LogStatus::kOk && !SameData(tail.last, slot)) {
+        status = log_.Append(slot);
+    }
+    return Translate(status);
+}
+
+}  // namespace team_tracker

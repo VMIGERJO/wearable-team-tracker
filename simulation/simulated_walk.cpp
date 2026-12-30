@@ -1,0 +1,211 @@
+#include "simulated_walk.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kRadians = kPi / 180;
+constexpr double kMetresPerDegree = 40075000.0 / 360;
+constexpr double kStepsPerDegree = 1e7;
+
+// The invented path goes past these places, and then back to the first.
+constexpr std::array<Place, 17> kCorners{{{120, 110},
+                                          {260, 90},
+                                          {420, 130},
+                                          {560, 100},
+                                          {720, 150},
+                                          {860, 120},
+                                          {920, 260},
+                                          {840, 380},
+                                          {700, 360},
+                                          {600, 450},
+                                          {640, 540},
+                                          {480, 560},
+                                          {380, 470},
+                                          {250, 520},
+                                          {130, 470},
+                                          {170, 340},
+                                          {90, 230}}};
+
+double MetresPerDegreeEast() {
+    return kMetresPerDegree * std::cos(kMapCorner.latitude / kStepsPerDegree * kRadians);
+}
+
+double Between(const Place& a, const Place& b) {
+    return std::hypot(b.east - a.east, b.north - a.north);
+}
+
+// A curve through b and c, with a and d on either side (Catmull-Rom).
+double Curve(double a, double b, double c, double d, double t) {
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t +
+                  (3 * b - a - 3 * c + d) * t * t * t);
+}
+
+double Turned(double degrees) {
+    const double rest = std::fmod(degrees, 360.0);
+    return rest < 0 ? rest + 360 : rest;
+}
+
+}  // namespace
+
+team_tracker::Position ToPosition(const Place& place) {
+    return {kMapCorner.latitude + static_cast<std::int32_t>(std::lround(
+                                      place.north / kMetresPerDegree * kStepsPerDegree)),
+            kMapCorner.longitude + static_cast<std::int32_t>(std::lround(
+                                       place.east / MetresPerDegreeEast() * kStepsPerDegree))};
+}
+
+Place ToPlace(const team_tracker::Position& position) {
+    return {(position.longitude - kMapCorner.longitude) / kStepsPerDegree * MetresPerDegreeEast(),
+            (position.latitude - kMapCorner.latitude) / kStepsPerDegree * kMetresPerDegree};
+}
+
+Path::Path() {
+    constexpr int kPieces = 24;
+    constexpr std::size_t kCount = kCorners.size();
+    for (std::size_t i = 0; i < kCount; ++i) {
+        const Place& a = kCorners[(i + kCount - 1) % kCount];
+        const Place& b = kCorners[i];
+        const Place& c = kCorners[(i + 1) % kCount];
+        const Place& d = kCorners[(i + 2) % kCount];
+        for (int piece = 0; piece < kPieces; ++piece) {
+            const double t = static_cast<double>(piece) / kPieces;
+            points_.push_back({Curve(a.east, b.east, c.east, d.east, t),
+                               Curve(a.north, b.north, c.north, d.north, t)});
+        }
+    }
+    points_.push_back(points_.front());
+    distances_.push_back(0);
+    for (std::size_t i = 1; i < points_.size(); ++i) {
+        length_ += Between(points_[i - 1], points_[i]);
+        distances_.push_back(length_);
+    }
+}
+
+Place Path::At(double distance) const {
+    const double along = std::fmod(distance, length_);
+    const auto after = std::upper_bound(distances_.begin() + 1, distances_.end() - 1, along);
+    const auto i = static_cast<std::size_t>(after - distances_.begin());
+    const double share = (along - distances_[i - 1]) / (distances_[i] - distances_[i - 1]);
+    const Place& a = points_[i - 1];
+    const Place& b = points_[i];
+    return {a.east + share * (b.east - a.east), a.north + share * (b.north - a.north)};
+}
+
+double Path::Direction(double distance) const {
+    const Place here = At(distance);
+    const Place ahead = At(distance + 2);
+    return Turned(std::atan2(ahead.east - here.east, ahead.north - here.north) / kRadians);
+}
+
+double Noise::Uniform() { return (static_cast<double>(random_()) + 0.5) / 4294967296.0; }
+
+double Noise::Normal() {
+    // Two separate lines, because the order inside one expression is up to the compiler.
+    const double size = std::sqrt(-2 * std::log(Uniform()));
+    return size * std::cos(2 * kPi * Uniform());
+}
+
+SimulatedWalk::SimulatedWalk(std::uint32_t seed) : noise_(seed) {
+    MoveGps();
+    MoveCompass();
+}
+
+void SimulatedWalk::AdvanceSecond() {
+    ++seconds_;
+    Walk();
+    MoveGps();
+    MoveCompass();
+}
+
+void SimulatedWalk::Walk() {
+    constexpr int kRate = team_tracker::MotionSensor::kSamplesPerSecond;
+    constexpr std::size_t kKept = 3 * kRate;
+    // Somewhat faster and slower all the time.
+    speed_ = standing_ ? 0 : usual_speed_ * (1 + 0.06 * noise_.Normal());
+    const double step_length = 0.72 * std::sqrt(usual_speed_ / kUsualSpeed);
+    const double bounce = 250 * speed_ / kUsualSpeed;
+    for (int i = 0; i < kRate; ++i) {
+        distance_ += speed_ / kRate;
+        steps_ += speed_ / step_length / kRate;
+        const double phase = 2 * kPi * steps_;
+        const double up =
+            1000 + bounce * (std::sin(phase) + 0.3 * std::sin(2 * phase + 0.8));
+        const double sideways = 0.3 * bounce * std::sin(phase / 2);
+        // The device hangs at an angle.
+        const auto sample = [this](double value) {
+            return static_cast<std::int16_t>(std::lround(value + 25 * noise_.Normal()));
+        };
+        team_tracker::Acceleration a;
+        a.x = sample(0.20 * up + 0.98 * sideways);
+        a.y = sample(0.55 * up - 0.11 * sideways);
+        a.z = sample(0.81 * up - 0.16 * sideways);
+        samples_.push_back(a);
+    }
+    while (samples_.size() > kKept) {
+        samples_.pop_front();
+    }
+}
+
+// The error of GPS is mostly a slow drift. Leaves and trunks make it larger.
+void SimulatedWalk::MoveGps() {
+    const Place here = TruePlace();
+    const bool under_trees = std::any_of(kWoods.begin(), kWoods.end(), [&](const Wood& wood) {
+        return Between(wood.middle, here) < wood.radius;
+    });
+    const double size = under_trees ? 6.0 : 2.5;
+    constexpr double kKeep = 0.97;  // the drift is a new one after about half a minute
+    const double change = size * std::sqrt(1 - kKeep * kKeep);
+    drift_.east = kKeep * drift_.east + change * noise_.Normal();
+    drift_.north = kKeep * drift_.north + change * noise_.Normal();
+    gps_place_ = {here.east + drift_.east + 0.4 * noise_.Normal(),
+                  here.north + drift_.north + 0.4 * noise_.Normal()};
+    const double satellites = (under_trees ? 7 : 12) + 1.2 * noise_.Normal();
+    satellites_ = static_cast<std::uint8_t>(std::lround(std::max(4.0, satellites)));
+    if (jump_left_ > 0) {
+        --jump_left_;
+        // Away from the nearest edges, so that it stays on the map.
+        gps_place_.east += here.east < 500 ? 190 : -190;
+        gps_place_.north += here.north < 310 ? 130 : -130;
+    }
+    if (search_left_ > 0) {
+        --search_left_;
+    }
+}
+
+void SimulatedWalk::MoveCompass() {
+    constexpr double kMagneticNorth = 2.0;  // degrees east of true north, invented
+    const double direction = TrueDirection();
+    const double metal = 6 * std::sin((direction + 40) * kRadians);
+    compass_ = Turned(direction - kMagneticNorth + metal + 5 * noise_.Normal());
+}
+
+bool SimulatedGps::Read(team_tracker::Fix& fix) {
+    if (!walk_.HasFix()) {
+        return false;
+    }
+    fix.position = ToPosition(walk_.GpsPlace());
+    fix.satellites = walk_.Satellites();
+    return true;
+}
+
+std::size_t SimulatedMotion::Read(team_tracker::Acceleration* samples, std::size_t max) {
+    auto& waiting = walk_.Samples();
+    const std::size_t count = std::min(max, waiting.size());
+    std::copy_n(waiting.begin(), count, samples);
+    waiting.erase(waiting.begin(), waiting.begin() + static_cast<std::ptrdiff_t>(count));
+    return count;
+}
+
+bool SimulatedCompass::Read(std::uint16_t& heading) {
+    heading = static_cast<std::uint16_t>(std::lround(walk_.CompassDirection() * 100) % 36000);
+    return true;
+}
+
+bool SimulatedClock::Now(std::uint32_t& seconds) {
+    is_set_ = is_set_ || walk_.HasFix();
+    seconds = is_set_ ? kStartOfWalk + walk_.Seconds() : 0;
+    return is_set_;
+}
