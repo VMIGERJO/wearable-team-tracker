@@ -1,6 +1,6 @@
 # Simulated walk
 
-`simulation/simulated_walk.cpp` moves someone round an invented path of 2.4 km. All sensors belong to that one walker, so their measurements fit together. The map lies in the North Sea, so no real place is on it.
+`simulation/simulated_walk.cpp` moves someone round an invented path of 2.4 km. It can also leave the path, in a given direction or by following the arrow of the device. All sensors belong to that one walker, so their measurements fit together. The map lies in the North Sea, so no real place is on it.
 
 | Part | What it does | Size |
 | --- | --- | --- |

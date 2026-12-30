@@ -100,6 +100,16 @@ double Path::Direction(double distance) const {
     return Turned(std::atan2(ahead.east - here.east, ahead.north - here.north) / kRadians);
 }
 
+double Path::Nearest(const Place& place) const {
+    double best = 0;
+    for (double distance = 1; distance < length_; ++distance) {
+        if (Between(At(distance), place) < Between(At(best), place)) {
+            best = distance;
+        }
+    }
+    return best;
+}
+
 double Noise::Uniform() { return (static_cast<double>(random_()) + 0.5) / 4294967296.0; }
 
 double Noise::Normal() {
@@ -120,6 +130,39 @@ void SimulatedWalk::AdvanceSecond() {
     MoveCompass();
 }
 
+void SimulatedWalk::Steer(double degrees) {
+    place_ = TruePlace();
+    direction_ = Turned(degrees);
+    going_ = Going::kFree;
+}
+
+void SimulatedWalk::BackToPath() {
+    if (OnPath()) {
+        return;
+    }
+    // A little ahead, so that the corner is not too sharp.
+    distance_ = path_.Nearest(place_) + 4;
+    going_ = Going::kToPath;
+}
+
+void SimulatedWalk::TurnToPath() {
+    const Place goal = path_.At(distance_);
+    if (Between(place_, goal) < 1) {
+        going_ = Going::kPath;
+        return;
+    }
+    direction_ = Turned(std::atan2(goal.east - place_.east, goal.north - place_.north) / kRadians);
+}
+
+void SimulatedWalk::Move(double metres) {
+    if (OnPath()) {
+        distance_ += metres;
+        return;
+    }
+    place_.east += metres * std::sin(direction_ * kRadians);
+    place_.north += metres * std::cos(direction_ * kRadians);
+}
+
 void SimulatedWalk::Walk() {
     constexpr int kRate = team_tracker::MotionSensor::kSamplesPerSecond;
     constexpr std::size_t kKept = 3 * kRate;
@@ -128,7 +171,10 @@ void SimulatedWalk::Walk() {
     const double step_length = 0.72 * std::sqrt(usual_speed_ / kUsualSpeed);
     const double bounce = 250 * speed_ / kUsualSpeed;
     for (int i = 0; i < kRate; ++i) {
-        distance_ += speed_ / kRate;
+        if (going_ == Going::kToPath) {
+            TurnToPath();
+        }
+        Move(speed_ / kRate);
         steps_ += speed_ / step_length / kRate;
         const double phase = 2 * kPi * steps_;
         const double up =

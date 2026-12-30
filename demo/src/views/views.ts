@@ -31,7 +31,7 @@ export const areas: Record<Part, string> = {
 export const phoneAreas: Record<Part, string> = {
   gps: "M80 3H206V68H80z",
   motion: "M74 74H216V150H74z",
-  tracker: "M258 3H346V148H258z",
+  tracker: "M252 3H352V161H252z",
   track: "M3 164H112V270H3z",
   routes: "M130 164H250V270H130z",
   team: "M268 164H387V270H268z",

@@ -21,6 +21,15 @@ struct WalkMark {
     std::uint64_t device_id = 0;
 };
 
+// A place that the wearer wants to find again.
+struct SavedPoint {
+    std::uint16_t walk = 0;
+    std::uint8_t number = 0;  // 1 for the first of the walk
+    std::uint32_t time = 0;
+    bool clock_was_set = false;
+    Position position;
+};
+
 struct TrackPoint {
     bool has_position = false;
     Position position;
@@ -40,13 +49,15 @@ struct TrackPart {
 
 // The device's own 32 bytes of a slot. docs/track.md has the layout.
 device_kit::SlotBytes Encode(const WalkMark& mark);
+device_kit::SlotBytes Encode(const SavedPoint& saved);
 // Returns false when the points are too far apart for one slot.
 bool Encode(const TrackPart& part, device_kit::SlotBytes& slot);
 
-enum class SlotKind { kUnknown, kMark, kPart };
+enum class SlotKind { kUnknown, kMark, kPart, kSaved };
 SlotKind KindOf(const device_kit::SlotBytes& slot);
 bool IsKnownSlot(const device_kit::SlotBytes& slot);
 WalkMark DecodeMark(const device_kit::SlotBytes& slot);
+SavedPoint DecodeSaved(const device_kit::SlotBytes& slot);
 TrackPart DecodePart(const device_kit::SlotBytes& slot);
 
 }  // namespace team_tracker

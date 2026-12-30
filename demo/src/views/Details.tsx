@@ -3,6 +3,7 @@ import type { Modules } from "../sim/hardware.ts";
 import { Boards } from "./Boards.tsx";
 import { Folded } from "./Folded.tsx";
 import { Gps } from "./Gps.tsx";
+import { Guide } from "./Guide.tsx";
 import { HundredCuts } from "./HundredCuts.tsx";
 import { Layout, Memory } from "./Memory.tsx";
 import { Motion } from "./Motion.tsx";
@@ -28,16 +29,32 @@ export function Details({
       return (
         <>
           <div className="beside">
-            <Try control={control} />
+            <Try control={control} things={["gps", "jump"]} />
             <WalkMap state={state} world={world} close />
           </div>
           <Gps state={state} />
         </>
       );
     case "motion":
-      return <Motion state={state} />;
+      return (
+        <>
+          <Motion state={state} />
+          <Try control={control} things={["stand"]} />
+        </>
+      );
     case "tracker":
-      return <Boards />;
+      return (
+        <>
+          <div className="beside">
+            <Try control={control} things={["wrong-turn", "back", "save", "straight"]} />
+            <WalkMap state={state} world={world} />
+          </div>
+          <Guide state={state} />
+          <Folded title="The same program on several boards">
+            <Boards />
+          </Folded>
+        </>
+      );
     case "track":
       return (
         <>
@@ -53,8 +70,8 @@ export function Details({
         <Planned title="Swapping routes and walks with my routes app">
           <p>
             A route planned in my routes app will go to the tracker over a USB cable, and
-            recorded walks will go back. Following a route and finding the way back come first,
-            in milestone 2. The exchange with the app is milestone 3.
+            recorded walks will go back. This is milestone 3. The tracker can already read the
+            route files of the app: the route on the map is one, and this page hands it over.
           </p>
         </Planned>
       );

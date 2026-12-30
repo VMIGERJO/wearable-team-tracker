@@ -42,11 +42,11 @@
 <text class="reading" data-live="clock" x="517" y="151" text-anchor="middle">09:14</text>
 <rect class="band" x="466" y="174" width="102" height="66" rx="3"/>
 <path class="line graph" d="M476 228l18-14 16 6 14-20 18 4 12-14"/>
-<circle class="probe" cx="554" cy="190" r="6"/>
+<path class="probe" data-name="arrow" d="M554 178l9 21-9-5-9 5z"/>
 <circle class="shape" cx="490" cy="269" r="11"/>
 <circle class="shape" cx="544" cy="269" r="11"/>
 <text x="517" y="330" text-anchor="middle">Tracker</text>
-<text class="small" x="517" y="349" text-anchor="middle">a point every 2 seconds</text>
+<text class="small" data-live="guide" x="517" y="349" text-anchor="middle">shows the way</text>
 </g>
 <g data-part="track-log">
 <path class="line" d="M582 226h48"/>

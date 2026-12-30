@@ -50,8 +50,8 @@ export function App({ modules }: { modules: Modules }): ComponentChildren {
   return (
     <>
       <Title title="Wearable team tracker">
-        A small device on a vest records where you walk. Its C++ code runs here in your browser,
-        compiled to{" "}
+        A small device on a vest records where you walk, and shows the way along a route and
+        back. Its C++ code runs here in your browser, compiled to{" "}
         <a href="https://developer.mozilla.org/en-US/docs/WebAssembly">WebAssembly</a>. The
         walker and the hardware are simulated, and a minute takes 3 seconds.
       </Title>
@@ -61,7 +61,7 @@ export function App({ modules }: { modules: Modules }): ComponentChildren {
         {view === "overview" ? (
           <>
             <div className="beside">
-              <Try control={control} />
+              <Try control={control} things={["wrong-turn", "back", "gps", "power"]} />
               <WalkMap state={control.state} world={control.world} />
             </div>
             <Folded title="What is built so far, and what is simulated">

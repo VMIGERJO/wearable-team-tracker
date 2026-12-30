@@ -3,9 +3,11 @@
 // The page starts one WebAssembly instance for each time the power comes on, and throws it away
 // when the power fails. Everything in memory is then gone, as on a real board; only the flash,
 // which lives outside this module, is left.
+#include <array>
 #include <optional>
 
 #include "board.hpp"
+#include "team_tracker/guide.hpp"
 #include "team_tracker/parts.hpp"
 #include "team_tracker/tracker.hpp"
 
@@ -33,6 +35,8 @@ void on_mark(std::uint32_t slot, std::uint32_t is_start, std::uint32_t walk, std
 FROM_BOARD(on_part)
 void on_part(std::uint32_t slot, std::uint32_t time, std::uint32_t clock_was_set,
              std::uint32_t count, std::uint32_t steps, std::int32_t heading);
+FROM_BOARD(on_saved)
+void on_saved(std::uint32_t slot, std::int32_t latitude, std::int32_t longitude);
 // The points of the part that was passed just before.
 FROM_BOARD(on_point)
 void on_point(std::uint32_t has_position, std::int32_t latitude, std::int32_t longitude);
@@ -42,6 +46,7 @@ namespace {
 
 constexpr std::uint64_t kDeviceId = 0x7A000001;  // invented
 static_assert(FunctionsOf(board::kParts).record_track);
+static_assert(FunctionsOf(board::kParts).follow_route);
 
 class Flash : public device_kit::FlashDevice {
 public:
@@ -99,6 +104,10 @@ MagneticCompass compass;
 ChipClock chip_clock;
 std::optional<Tracker> tracker;
 std::optional<device_kit::HashLog::Cursor> cursor;
+Guide guide;
+Guidance shown;
+// The page puts a route here. In milestone 3 it comes over USB.
+std::array<char, 16384> route_text;
 
 void Report(const TrackPart& part, std::uint32_t slot) {
     on_part(slot, part.time, part.clock_was_set, part.count, part.steps,
@@ -123,7 +132,11 @@ TO_PAGE(boot) int boot() {
     cursor = tracker->Recorder().Log().Begin();
     return static_cast<int>(status);
 }
-TO_PAGE(second) int second() { return static_cast<int>(tracker->Second()); }
+TO_PAGE(second) int second() {
+    const RecordStatus status = tracker->Second();
+    guide.Update(tracker->Here(), chip_clock.Uptime());
+    return static_cast<int>(status);
+}
 
 // Reads what was stored since the last call back from the flash. The first time that is everything.
 TO_PAGE(read_new) int read_new() {
@@ -142,6 +155,9 @@ TO_PAGE(read_new) int read_new() {
         if (KindOf(slot) == SlotKind::kMark) {
             const WalkMark mark = DecodeMark(slot);
             on_mark(number, mark.is_start, mark.walk, mark.time);
+        } else if (KindOf(slot) == SlotKind::kSaved) {
+            const SavedPoint saved = DecodeSaved(slot);
+            on_saved(number, saved.position.latitude, saved.position.longitude);
         } else {
             Report(DecodePart(slot), number);
         }
@@ -149,6 +165,42 @@ TO_PAGE(read_new) int read_new() {
 }
 // The points that are only in memory so far.
 TO_PAGE(show_waiting) void show_waiting() { Report(tracker->Recorder().Waiting(), 0); }
+
+TO_PAGE(save_point) int save_point() { return static_cast<int>(tracker->SavePoint()); }
+
+TO_PAGE(route_address) char* route_address() { return route_text.data(); }
+TO_PAGE(route_room) std::uint32_t route_room() { return route_text.size(); }
+TO_PAGE(load_route) int load_route(std::uint32_t size) {
+    return static_cast<int>(guide.Load(route_text.data(), size));
+}
+TO_PAGE(follow_route) int follow_route() { return guide.FollowRoute(); }
+// Target 0 is the start of the walk, and 1 the first saved point.
+TO_PAGE(go_back) int go_back(std::uint32_t target, int straight) {
+    return guide.GoBack(tracker->Recorder(), static_cast<std::uint8_t>(target), straight != 0);
+}
+TO_PAGE(guide_mode) std::uint32_t guide_mode() { return static_cast<std::uint32_t>(guide.Mode()); }
+// Call this before the functions below it. Returns 0 when there is nothing to show.
+TO_PAGE(guide_read) int guide_read() { return guide.Get(shown); }
+TO_PAGE(guide_next) std::uint32_t guide_next() { return static_cast<std::uint32_t>(shown.next); }
+TO_PAGE(guide_to_next) float guide_to_next() { return shown.to_next; }
+TO_PAGE(guide_to_end) float guide_to_end() { return shown.to_end; }
+TO_PAGE(guide_off) float guide_off() { return shown.off; }
+TO_PAGE(guide_is_off) int guide_is_off() { return shown.is_off; }
+TO_PAGE(guide_is_finished) int guide_is_finished() { return shown.is_finished; }
+TO_PAGE(guide_arrow) float guide_arrow() {
+    const std::uint16_t heading = tracker->Heading();
+    float degrees = 0.0F;
+    guide.Arrow(tracker->HasHeading() ? &heading : nullptr, degrees);
+    return degrees;
+}
+// The route or way back that it follows, in metres from the origin.
+TO_PAGE(line_count) std::uint32_t line_count() { return guide.Followed().line.Count(); }
+TO_PAGE(line_latitude) std::int32_t line_latitude() { return guide.Followed().line.Origin().latitude; }
+TO_PAGE(line_longitude) std::int32_t line_longitude() {
+    return guide.Followed().line.Origin().longitude;
+}
+TO_PAGE(line_east) float line_east(std::uint32_t i) { return guide.Followed().line.Point(i).east; }
+TO_PAGE(line_north) float line_north(std::uint32_t i) { return guide.Followed().line.Point(i).north; }
 
 TO_PAGE(has_position) int has_position() { return tracker->Here().has_position; }
 TO_PAGE(latitude) std::int32_t latitude() { return tracker->Here().position.latitude; }

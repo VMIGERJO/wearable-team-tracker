@@ -29,6 +29,9 @@ public:
     // Call every second.
     RecordStatus Second();
 
+    // Saves the place of this second, to go back to. Returns kNotStarted without a position.
+    RecordStatus SavePoint();
+
     // The position of this second. Without one, `has_position` is false.
     const TrackPoint& Here() const { return here_; }
     std::uint8_t Satellites() const { return satellites_; }

@@ -34,12 +34,18 @@ FetchContent_MakeAvailable(device_kit)
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror)
 
 add_library(team_tracker_core STATIC
+  core/src/course.cpp
+  core/src/guide.cpp
   core/src/jump_check.cpp
+  core/src/line.cpp
   core/src/position.cpp
+  core/src/route.cpp
+  core/src/route_follower.cpp
   core/src/step_counter.cpp
   core/src/track.cpp
   core/src/track_recorder.cpp
-  core/src/tracker.cpp)
+  core/src/tracker.cpp
+  core/src/way_back.cpp)
 target_include_directories(team_tracker_core PUBLIC core/include)
 target_link_libraries(team_tracker_core PUBLIC device_kit)
 # The logic can't use exceptions on the chip (TT-15).
@@ -56,15 +62,22 @@ file(GLOB BOARDS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/boards b
 foreach(BOARD_FILE ${BOARDS})
   get_filename_component(BOARD ${BOARD_FILE} DIRECTORY)
   add_executable(tests_${BOARD}
+    tests/course_test.cpp
+    tests/guide_test.cpp
+    tests/guided_walk_test.cpp
     tests/jump_check_test.cpp
+    tests/line_test.cpp
     tests/no_chip_calls_test.cpp
     tests/parts_test.cpp
     tests/position_test.cpp
+    tests/route_follower_test.cpp
+    tests/route_test.cpp
     tests/simulated_walk_test.cpp
     tests/step_counter_test.cpp
     tests/track_recorder_test.cpp
     tests/track_test.cpp
-    tests/walk_test.cpp)
+    tests/walk_test.cpp
+    tests/way_back_test.cpp)
   target_include_directories(tests_${BOARD} PRIVATE boards/${BOARD} tests)
   target_compile_definitions(tests_${BOARD} PRIVATE
     SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}" BOARD_FOLDER="${BOARD}")

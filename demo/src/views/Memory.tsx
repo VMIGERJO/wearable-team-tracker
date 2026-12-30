@@ -36,9 +36,9 @@ const dashes = (slots: readonly number[]): string =>
     .join("");
 
 export function Memory({ state }: { state: Snapshot }): ComponentChildren {
-  const { parts, torn, capacity, used } = state;
+  const { parts, saved, torn, capacity, used } = state;
   const free = Array.from({ length: capacity - used }, (_, i) => used + i);
-  const whole = parts.map((part) => part.slot);
+  const whole = [...parts, ...saved].map(({ slot }) => slot);
   const without = parts
     .filter((part) => part.points.every((point) => point === undefined))
     .map((part) => part.slot);
@@ -48,7 +48,8 @@ export function Memory({ state }: { state: Snapshot }): ComponentChildren {
       <p className="muted small">
         Each square holds ten seconds of the walk, and new ones are always added at the end. A
         checksum in each square also covers the one before it, so a half-written square gets
-        noticed after a power cut. The first square is the start of the walk.
+        noticed after a power cut. The first square is the start of the walk, and a saved place
+        takes a square too.
       </p>
       <svg
         viewBox={`0 0 ${COLUMNS * CELL} ${Math.ceil(capacity / COLUMNS) * CELL}`}

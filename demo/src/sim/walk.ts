@@ -1,9 +1,13 @@
+import route from "../../../simulation/routes/loop.json?raw";
 import { checkRestart, type RestartCheck } from "./check.ts";
 import { Device, Hardware, type Modules, PowerCut } from "./hardware.ts";
 import {
   type Acceleration,
+  type Guidance,
+  type GuideMode,
   type Place,
   type Point,
+  type SavedPlace,
   START_OF_WALK,
   type TrackPart,
   type Wood,
@@ -17,6 +21,11 @@ const JUMP_SECONDS = 12;
 const FIXES_SHOWN = 60;
 /** Seconds of GPS error to draw. */
 const ERRORS_SHOWN = 600;
+const WRONG_TURN_DEGREES = 80;
+/** Close enough to the route to walk on without help. */
+const BACK_ON_ROUTE_METRES = 8;
+/** After this long at the finish, the walker has begun the next round. */
+const NEXT_ROUND_SECONDS = 60;
 
 export interface GpsFix {
   place: Place;
@@ -29,6 +38,12 @@ export interface Restart extends RestartCheck {
   skippedHalf: boolean;
 }
 
+/**
+ * What the walker does: follow the path, walk away from it, go where the device points, or stay
+ * where the device led to.
+ */
+export type Walker = "path" | "astray" | "guided" | "arrived";
+
 /** What the page shows. A new object after every change. */
 export interface Snapshot {
   /** Since the start of the walk. */
@@ -38,6 +53,7 @@ export interface Snapshot {
   gpsBlocked: boolean;
   jumping: boolean;
   standing: boolean;
+  walker: Walker;
   /** Where the walker really is, which only a simulation knows. */
   real: { place: Place; direction: number };
   /** Undefined without power or without a position. */
@@ -51,7 +67,12 @@ export interface Snapshot {
   fixes: readonly GpsFix[];
   /** Metres between the position of the device and the real place, for each second. */
   errors: readonly (number | undefined)[];
-  /** Read back from the simulated flash. */
+  mode: GuideMode;
+  guidance: Guidance | undefined;
+  /** The route or way back that the device follows. */
+  line: readonly Place[];
+  /** Read back from the simulated flash, like the parts. */
+  saved: readonly SavedPlace[];
   parts: readonly TrackPart[];
   waiting: readonly Point[];
   /** Slots with half a write. */
@@ -70,6 +91,20 @@ export interface World {
   woods: Wood[];
 }
 
+/** What only a device with power knows. */
+const nothingKnown = {
+  here: undefined,
+  satellites: 0,
+  heading: undefined,
+  samples: [],
+  fixes: [],
+  errors: [],
+  waiting: [],
+  mode: "none",
+  guidance: undefined,
+  line: [],
+} satisfies Partial<Snapshot>;
+
 const metresBetween = (a: Place, b: Place): number =>
   Math.hypot(a.east - b.east, a.north - b.north);
 
@@ -83,6 +118,7 @@ export class Walk {
   #poweredOnAt = 0;
   #stepsAtPowerOn = 0;
   #jumpUntil = 0;
+  #finishedAt: number | undefined;
   #cutAt: { unix: number; uptime: number } | undefined;
   #state: Snapshot;
 
@@ -91,27 +127,23 @@ export class Walk {
     this.#random = random;
     this.#hardware = new Hardware(modules, SECTORS, this.#pick(2 ** 31));
     this.world = { path: this.#hardware.path, woods: this.#hardware.woods };
-    const device = new Device(modules, this.#hardware);
-    this.#device = device;
+    const device = this.#start();
     const { capacity, free } = device.memory;
     this.#state = {
+      ...nothingKnown,
       seconds: 0,
       powered: true,
       full: false,
       gpsBlocked: false,
       jumping: false,
       standing: false,
+      walker: "path",
       real: this.#real(),
-      here: undefined,
-      satellites: 0,
       refused: 0,
       steps: { counted: 0, real: 0 },
-      heading: undefined,
-      samples: [],
-      fixes: [],
-      errors: [],
+      ...this.#followed(device),
+      saved: [],
       parts: [],
-      waiting: [],
       torn: [],
       capacity,
       used: capacity - free,
@@ -128,6 +160,14 @@ export class Walk {
     return Math.floor(this.#random() * below);
   }
 
+  /** Until milestone 3 the device does not keep a route, so it gets one at every start. */
+  #start(): Device {
+    const device = new Device(this.#modules, this.#hardware);
+    device.loadRoute(route);
+    this.#device = device;
+    return device;
+  }
+
   #real(): Snapshot["real"] {
     return { place: this.#hardware.truePlace, direction: this.#hardware.trueDirection };
   }
@@ -138,22 +178,25 @@ export class Walk {
     const seconds = this.#state.seconds + 1;
     const jumping = seconds < this.#jumpUntil && !this.#state.gpsBlocked;
     this.#state = { ...this.#state, seconds, jumping, real: this.#real() };
-    if (!this.#device || this.#state.full) return;
+    if (this.#device && !this.#state.full) this.#useDevice(this.#device);
+    this.#lead();
+  }
+
+  #useDevice(device: Device): void {
     try {
-      this.#device.second();
+      device.second();
     } catch (error) {
       if (!(error instanceof PowerCut)) throw error;
       this.#powerOff();
       return;
     }
-    this.#show(this.#device);
+    this.#show(device);
   }
 
   #show(device: Device): void {
     const { lastFix: fix } = this.#hardware;
     const { here, memory } = device;
     const { place } = this.#state.real;
-    const news = device.readNew();
     this.#state = {
       ...this.#state,
       here,
@@ -169,11 +212,70 @@ export class Walk {
         ? [...this.#state.fixes, { place: fix, refused: !here }].slice(-FIXES_SHOWN)
         : this.#state.fixes.slice(1),
       errors: [...this.#state.errors, here && metresBetween(here, place)].slice(-ERRORS_SHOWN),
-      parts: news.length > 0 ? [...this.#state.parts, ...news] : this.#state.parts,
-      waiting: device.waiting,
+      guidance: device.guidance,
+      ...this.#stored(device),
       full: memory.free === 0,
-      used: memory.capacity - memory.free,
     };
+  }
+
+  /** Adds what the device stored since the last time. */
+  #stored(device: Device): Pick<Snapshot, "parts" | "saved" | "waiting" | "used"> {
+    const { parts, saved } = device.readNew();
+    const { capacity, free } = device.memory;
+    return {
+      parts: parts.length > 0 ? [...this.#state.parts, ...parts] : this.#state.parts,
+      saved: saved.length > 0 ? [...this.#state.saved, ...saved] : this.#state.saved,
+      waiting: device.waiting,
+      used: capacity - free,
+    };
+  }
+
+  #followed(device: Device): Pick<Snapshot, "mode" | "line" | "guidance"> {
+    return { mode: device.guideMode, line: device.line, guidance: device.guidance };
+  }
+
+  /** The walker reacts to what the device shows. */
+  #lead(): void {
+    const { guidance, walker } = this.#state;
+    if (walker === "path") this.#nextRound();
+    // Someone who took a wrong turn notices nothing before the warning.
+    if (walker === "astray" && (!guidance || guidance.isOff)) this.#walkerIs("guided");
+    if (this.#state.walker === "guided") this.#obey(guidance);
+    const { standing, walker: now } = this.#state;
+    const waits = now === "arrived" || (now === "guided" && !guidance);
+    this.#hardware.setStanding(standing || waits);
+  }
+
+  #obey(guidance: Guidance | undefined): void {
+    if (!guidance) return;
+    if (this.#state.mode !== "route") {
+      if (guidance.isFinished) this.#walkerIs("arrived");
+      else this.#hardware.steer(this.#state.real.direction + guidance.arrow);
+      return;
+    }
+    if (this.#hardware.onPath) {
+      this.#walkerIs("path");
+    } else if (guidance.off < BACK_ON_ROUTE_METRES) {
+      this.#hardware.backToPath();
+      this.#walkerIs("path");
+    } else {
+      this.#hardware.steer(this.#state.real.direction + guidance.arrow);
+    }
+  }
+
+  #walkerIs(walker: Walker): void {
+    this.#state = { ...this.#state, walker };
+  }
+
+  /** The path goes round, so after the finish the walker begins again. */
+  #nextRound(): void {
+    const { guidance, seconds } = this.#state;
+    if (!guidance?.isFinished) {
+      this.#finishedAt = undefined;
+      return;
+    }
+    this.#finishedAt ??= seconds;
+    if (seconds - this.#finishedAt >= NEXT_ROUND_SECONDS) this.#device?.followRoute();
   }
 
   #powerOff(): void {
@@ -182,17 +284,7 @@ export class Walk {
       unix: START_OF_WALK + this.#state.seconds,
       uptime: this.#state.seconds - this.#poweredOnAt,
     };
-    this.#state = {
-      ...this.#state,
-      powered: false,
-      here: undefined,
-      satellites: 0,
-      heading: undefined,
-      samples: [],
-      fixes: [],
-      errors: [],
-      waiting: [],
-    };
+    this.#state = { ...this.#state, ...nothingKnown, powered: false };
   }
 
   /** The worst moment: halfway through the next write, when ten seconds are not stored yet. */
@@ -207,17 +299,20 @@ export class Walk {
     this.#hardware.powerOn();
     this.#poweredOnAt = this.#state.seconds;
     this.#stepsAtPowerOn = this.#hardware.trueSteps;
-    const device = new Device(this.#modules, this.#hardware);
-    this.#device = device;
+    const device = this.#start();
     const before = this.#state;
-    const parts = device.readNew();
+    const { parts, saved } = device.readNew();
     const { capacity, free } = device.memory;
-    const torn = tornSlots(parts, capacity - free);
+    const torn = tornSlots(parts, capacity - free, saved);
     const check = checkRestart(before.parts, parts, this.#cutAt);
     this.#state = {
       ...before,
       powered: true,
+      // The device only knows its route now, so that is where it leads.
+      walker: before.walker === "arrived" ? "guided" : before.walker,
+      ...this.#followed(device),
       parts,
+      saved,
       torn,
       used: capacity - free,
       refused: 0,
@@ -243,11 +338,61 @@ export class Walk {
     this.#jumpUntil = this.#state.seconds + JUMP_SECONDS + 1;
     this.#state = { ...this.#state, jumping: !this.#state.gpsBlocked };
   }
+
+  /** Whether the device can warn about a wrong turn now. */
+  get canGoWrong(): boolean {
+    const { guidance, mode, walker } = this.#state;
+    return guidance !== undefined && mode !== "straight" && walker !== "arrived";
+  }
+
+  /** The walker leaves the path, to the side where the map has the most room. */
+  takeWrongTurn(): void {
+    if (!this.canGoWrong || this.#state.walker === "astray") return;
+    const { place, direction } = this.#state.real;
+    const middle = { east: 500, north: 310 };
+    const [left, right] = [-1, 1].map((side) => {
+      const degrees = direction + side * WRONG_TURN_DEGREES;
+      const radians = (degrees * Math.PI) / 180;
+      const there = {
+        east: place.east + 100 * Math.sin(radians),
+        north: place.north + 100 * Math.cos(radians),
+      };
+      return { degrees, away: metresBetween(there, middle) };
+    });
+    if (!left || !right) return;
+    this.#hardware.steer((left.away < right.away ? left : right).degrees);
+    this.#walkerIs("astray");
+  }
+
+  /** The device leads to the start (0) or a saved point, and the walker follows its arrow. */
+  goBack(target: number, straight: boolean): void {
+    if (!this.#device?.goBack(target, straight)) return;
+    this.#state = { ...this.#state, ...this.#followed(this.#device), walker: "guided" };
+  }
+
+  followRoute(): void {
+    if (!this.#device) return;
+    this.#device.followRoute();
+    this.#state = { ...this.#state, ...this.#followed(this.#device), walker: "guided" };
+  }
+
+  savePlace(): void {
+    const device = this.#device;
+    if (!device || this.#state.full || !device.savePoint()) return;
+    this.#state = { ...this.#state, ...this.#stored(device) };
+  }
 }
 
-/** The first slot is the start of the walk, and each other slot holds a part or half a write. */
-export function tornSlots(parts: readonly TrackPart[], used: number): number[] {
-  const whole = new Set(parts.map((part) => part.slot));
+/**
+ * The first slot is the start of the walk. Each other slot holds a part, a saved place or half a
+ * write.
+ */
+export function tornSlots(
+  parts: readonly TrackPart[],
+  used: number,
+  saved: readonly SavedPlace[] = [],
+): number[] {
+  const whole = new Set([...parts, ...saved].map(({ slot }) => slot));
   return Array.from({ length: used }, (_, slot) => slot).filter(
     (slot) => slot > 0 && !whole.has(slot),
   );

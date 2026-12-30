@@ -125,7 +125,7 @@ TEST(Track, TT14_ExactBytes) {
 TEST(Track, SkipsWhatItDoesNotKnow) {
     device_kit::SlotBytes slot;
     ASSERT_TRUE(Encode(Example(), slot));
-    for (const auto& [place, value] : {std::pair{0, 0x7B}, {1, 0x23}, {1, 0x14}, {3, 0}, {3, 6}}) {
+    for (const auto& [place, value] : {std::pair{0, 0x7B}, {1, 0x23}, {1, 0x15}, {3, 0}, {3, 6}}) {
         auto changed = slot;
         changed[static_cast<std::size_t>(place)] = static_cast<std::uint8_t>(value);
         EXPECT_FALSE(IsKnownSlot(changed)) << place;

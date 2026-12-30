@@ -11,7 +11,7 @@ using device_kit::SlotBytes;
 
 constexpr std::uint8_t kMarker = 0x7A;
 constexpr std::uint8_t kVersion = 1;
-enum Kind : std::uint8_t { kStart = 1, kEnd = 2, kPoints = 3 };
+enum Kind : std::uint8_t { kStart = 1, kEnd = 2, kPoints = 3, kSavedPoint = 4 };
 
 constexpr std::uint8_t kClockWasSet = 1U << 5U;  // the bits below it say which points have a position
 constexpr std::uint8_t kHasHeading = 1U << 6U;
@@ -68,6 +68,15 @@ SlotBytes Encode(const WalkMark& mark) {
     return slot;
 }
 
+SlotBytes Encode(const SavedPoint& saved) {
+    SlotBytes slot = Begin(kSavedPoint, saved.time, saved.walk);
+    slot[2] = saved.clock_was_set ? kClockWasSet : 0;
+    slot[3] = saved.number;
+    PutNumber(slot, kLatitude, static_cast<std::uint32_t>(Rounded(saved.position.latitude)));
+    PutNumber(slot, kLongitude, static_cast<std::uint32_t>(Rounded(saved.position.longitude)));
+    return slot;
+}
+
 bool Encode(const TrackPart& part, SlotBytes& slot) {
     slot = Begin(kPoints, part.time, part.walk);
     std::uint8_t flags = 0;
@@ -119,6 +128,8 @@ SlotKind KindOf(const SlotBytes& slot) {
             return SlotKind::kMark;
         case kPoints:
             return slot[3] >= 1 && slot[3] <= kPointsPerSlot ? SlotKind::kPart : SlotKind::kUnknown;
+        case kSavedPoint:
+            return slot[3] >= 1 ? SlotKind::kSaved : SlotKind::kUnknown;
         default:
             return SlotKind::kUnknown;
     }
@@ -134,6 +145,18 @@ WalkMark DecodeMark(const SlotBytes& slot) {
     mark.clock_was_set = (slot[2] & kClockWasSet) != 0;
     mark.device_id = GetNumber<std::uint64_t>(slot, 8);
     return mark;
+}
+
+SavedPoint DecodeSaved(const SlotBytes& slot) {
+    SavedPoint saved;
+    saved.walk = GetNumber<std::uint16_t>(slot, kWalk);
+    saved.number = slot[3];
+    saved.time = GetNumber<std::uint32_t>(slot, 4);
+    saved.clock_was_set = (slot[2] & kClockWasSet) != 0;
+    saved.position = {
+        static_cast<std::int32_t>(GetNumber<std::uint32_t>(slot, kLatitude)) * kStep,
+        static_cast<std::int32_t>(GetNumber<std::uint32_t>(slot, kLongitude)) * kStep};
+    return saved;
 }
 
 TrackPart DecodePart(const SlotBytes& slot) {

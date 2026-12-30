@@ -69,6 +69,9 @@ TO_PAGE(power_on) void power_on() {
 
 TO_PAGE(advance_second) void advance_second() { walk->AdvanceSecond(); }
 TO_PAGE(set_standing) void set_standing(int standing) { walk->SetStanding(standing != 0); }
+TO_PAGE(steer) void steer(double degrees) { walk->Steer(degrees); }
+TO_PAGE(back_to_path) void back_to_path() { walk->BackToPath(); }
+TO_PAGE(on_path) int on_path() { return walk->OnPath(); }
 TO_PAGE(block_gps) void block_gps(int blocked) { walk->BlockGps(blocked != 0); }
 TO_PAGE(jump_gps) void jump_gps(std::uint32_t seconds) { walk->JumpGps(seconds); }
 

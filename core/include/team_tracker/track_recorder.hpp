@@ -43,6 +43,11 @@ public:
     RecordStatus Add(const PointTime& time, const TrackPoint& point, std::uint32_t steps,
                      const std::uint16_t* heading);
 
+    // Stores a place to go back to, and the waiting points before it. The first of a walk gets
+    // number 1. There is room for 255.
+    RecordStatus SavePoint(const PointTime& time, const Position& position);
+    std::uint8_t SavedPoints() const { return saved_; }
+
     const TrackPart& Waiting() const { return part_; }
     const device_kit::HashLog& Log() const { return log_; }
     device_kit::HashLog& Log() { return log_; }
@@ -57,6 +62,7 @@ private:
     std::uint64_t device_id_;
     bool recording_ = false;
     std::uint16_t walk_ = 0;
+    std::uint8_t saved_ = 0;  // in this walk
     TrackPart part_;
     // The sum of the directions of all headings in the part. An average of the numbers themselves
     // would go wrong around north, between 359 and 1.

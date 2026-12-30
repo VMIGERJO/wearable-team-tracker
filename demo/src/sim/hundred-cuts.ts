@@ -38,14 +38,14 @@ export function* cutPowerAtRandom(
         seconds++;
         hardware.advanceSecond();
         device.second();
-        parts.push(...device.readNew());
+        parts.push(...device.readNew().parts);
       }
     } catch (error) {
       if (!(error instanceof PowerCut)) throw error;
     }
     hardware.powerOn();
     device = new Device(modules, hardware);
-    const found = device.readNew();
+    const { parts: found } = device.readNew();
     const check = checkRestart(parts, found, {
       unix: START_OF_WALK + seconds,
       uptime: seconds - poweredOnAt,

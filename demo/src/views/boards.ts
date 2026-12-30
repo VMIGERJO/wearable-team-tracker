@@ -5,6 +5,7 @@ export interface Board {
   /** In the order of the list in board.hpp: GPS, motion sensor, compass, screen, SOS button, USB. */
   parts: readonly [boolean, boolean, boolean, boolean, boolean, boolean];
   records: string;
+  guides: string;
   withoutGps: string;
 }
 
@@ -17,6 +18,7 @@ export const boards: readonly Board[] = [
     name: "T-Beam Supreme",
     parts: [true, true, true, true, true, true],
     records: "Yes",
+    guides: "Yes, the arrow always works",
     withoutGps: "Estimates its position",
   },
   {
@@ -24,6 +26,7 @@ export const boards: readonly Board[] = [
     name: "T-Echo Lite",
     parts: [true, false, false, true, true, true],
     records: "Yes",
+    guides: "Yes, with an arrow while walking",
     withoutGps: "Shows the last position",
   },
   {
@@ -31,6 +34,7 @@ export const boards: readonly Board[] = [
     name: "Cold chain board",
     parts: [false, false, false, false, false, true],
     records: "No, radio only",
+    guides: "No",
     withoutGps: "Stays in one place",
   },
 ];

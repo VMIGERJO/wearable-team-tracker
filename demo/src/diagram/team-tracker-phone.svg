@@ -37,10 +37,11 @@
 <text class="reading" data-live="clock" x="302" y="51" text-anchor="middle">09:14</text>
 <rect class="band" x="269" y="62" width="66" height="34" rx="2"/>
 <path class="line graph" d="M275 90l12-8 10 3 9-11 11 2 8-7"/>
-<circle class="probe" cx="325" cy="69" r="4"/>
+<path class="probe" data-name="arrow" d="M325 62l6 14-6-3-6 3z"/>
 <circle class="shape" cx="285" cy="110" r="6"/>
 <circle class="shape" cx="319" cy="110" r="6"/>
 <text x="302" y="141" text-anchor="middle">Tracker</text>
+<text class="small" data-live="guide" x="302" y="155" text-anchor="middle">shows the way</text>
 </g>
 <g data-part="track-log">
 <path class="line" d="M262 114h-18q-8 0-8 8v28q0 8-8 8H64q-8 0-8 8v2"/>

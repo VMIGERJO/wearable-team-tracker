@@ -1,22 +1,24 @@
 # Wearable team tracker
 
-A small device on a vest that records a walk. Later it will also guide the wearer along a route and back, and share positions with teammates in short encrypted radio messages, without a phone network.
+A small device on a vest that records a walk and guides the wearer along a route and back. Later it will also share positions with teammates in short encrypted radio messages, without a phone network.
 
-Status: milestone 1 is done in simulation. The device records a simulated walk with GPS errors, steps and compass, and keeps the track through power cuts. Nothing has run on a real board.
+Status: milestones 1 and 2 are done in simulation. The device records a simulated walk and keeps the track through power cuts. It follows a route from my routes app, warns when the walker leaves it, and leads back along the track. Nothing has run on a real board.
 
 Live demo: https://teamtracker.jordivanmigerode.be. It runs this code in the browser, on simulated hardware.
 
 - [Boards and interfaces](docs/boards.md)
 - [Design of the track](docs/track.md)
+- [Navigation](docs/navigation.md)
 - [The simulated walk](docs/simulated-walk.md)
 - [M1 test report](docs/test-report-m1.md)
+- [M2 test report](docs/test-report-m2.md)
 
 ## Milestones
 
 These need no hardware. Every result from a simulated part is labelled as simulated.
 
 - [x] M1: Interfaces, a simulated walk, and a track that survives power cuts (TT-14, TT-15)
-- [ ] M2: Follow a route, warn when off it, and guide back along the track (TT-08, TT-09)
+- [x] M2: Follow a route, warn when off it, and guide back along the track (TT-08, TT-09)
 - [ ] M3: Exchange routes and walks with the routes app over USB (TT-13)
 - [ ] M4: Share positions between eight simulated devices, with SOS (TT-01 to TT-04)
 - [ ] M5: Change radio settings together, and add repair data (TT-05 to TT-07)
@@ -42,7 +44,7 @@ These come last. Until its gate is passed, a result that depends on real parts o
 | --- | --- |
 | `core` | Device logic in C++17, without calls to a chip |
 | `boards` | One folder per board, with the list of its parts. The drivers come here in M8 |
-| `simulation` | A walker on an invented path, with GPS, motion sensor, compass and clock |
+| `simulation` | A walker on an invented path, with GPS, motion sensor, compass and clock, and two routes |
 | `tests` | Tests for a laptop, built once for each board |
 | `demo` | The live demo. See [its README](demo/README.md) |
 

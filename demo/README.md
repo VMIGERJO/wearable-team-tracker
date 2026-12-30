@@ -9,6 +9,8 @@ The page at teamtracker.jordivanmigerode.be. It runs the C++ code of this reposi
 - `src/sim` connects the two. A power cut stops the device code in the middle of a write and throws that instance away, so its memory is really gone. Switching on starts a new instance, which finds only the flash.
 - Everything that the page calls "stored" was read back from that flash.
 - `src/sim/check.ts` compares the stored track before and after a cut, and counts the seconds that are missing.
+- The route is `../simulation/routes/loop.json`, a file from the routes app. The page loads it again after each power cut, because the device can't store routes before M3.
+- On the way back, and after the warning, the simulated walker follows only the arrow that the device code gives.
 - `src/diagram` has the two drawings of the portfolio page, one for wide screens and one for phones. The page fills in the `data-live` texts, keeps the drawing in view and uses it as the menu.
 - `src/views` is the page, in Preact. The general look comes from the [ui-kit](https://github.com/VMIGERJO/ui-kit) package.
 

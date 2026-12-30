@@ -40,6 +40,7 @@ export function Boards(): ComponentChildren {
             <Row key={part} title={part} cells={boards.map(({ parts }) => yesNo(parts[i]))} />
           ))}
           <Row title="Records a track" cells={boards.map(({ records }) => records)} />
+          <Row title="Shows the way" cells={boards.map(({ guides }) => guides)} />
           <Row title="Without GPS" cells={boards.map(({ withoutGps }) => withoutGps)} />
         </tbody>
       </table>

@@ -9,7 +9,7 @@ Flash is written in slots of 64 bytes, of which half is a checksum. One slot per
 | Bytes | Field |
 | --- | --- |
 | 0 | Marker, always `0x7A` |
-| 1 | Layout version (high half, now 1) and kind: 1 start of a walk, 2 end, 3 points |
+| 1 | Layout version (high half, now 1) and kind: 1 start of a walk, 2 end, 3 points, 4 saved point |
 | 2 | Bits 0 to 4: which points have a position. Bit 5: the clock was set. Bit 6: there is a compass direction |
 | 3 | Number of points, 1 to 5 |
 | 4-7 | Time of the first point in seconds since 1970, or since power-on if the clock was not set |
@@ -23,6 +23,10 @@ Flash is written in slots of 64 bytes, of which half is a checksum. One slot per
 Numbers are stored lowest byte first. A millionth of a degree is about 11 cm, far less than the error of GPS. In a slot for the start or end of a walk, bytes 8 to 15 hold the device number.
 
 The time of a point follows from its place in the slot. A gap, a clock that was just set, or a point more than 227 m from the first one starts a new slot.
+
+## Saved points
+
+A saved point gets a slot of its own at once, so a power cut right after it does no harm. Byte 3 holds its number in this walk, from 1, and bytes 8 to 15 hold its place. Software that does not know this kind skips the slot, so the layout version stays 1.
 
 ## After a restart
 

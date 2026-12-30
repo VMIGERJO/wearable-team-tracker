@@ -1,5 +1,5 @@
 import type { Restart, Snapshot } from "../sim/walk.ts";
-import { count, pointsIn, timeOfDay } from "./format.ts";
+import { count, pointsIn, timeOfDay, turnName, walking } from "./format.ts";
 
 interface Message {
   title: string;
@@ -12,8 +12,8 @@ const restarted = ({ lostSeconds, skippedHalf }: Restart): string =>
     skippedHalf ? " The part it was busy saving was only half there, so it got skipped." : ""
   }`;
 
-/** What matters most at this moment. */
-export function message(state: Snapshot): Message {
+/** What goes wrong with the hardware, or was made to go wrong. */
+function trouble(state: Snapshot): Message | undefined {
   if (state.brokenEver > 0) {
     return {
       title: "Stored track damaged",
@@ -24,7 +24,11 @@ export function message(state: Snapshot): Message {
   if (!state.powered) {
     return {
       title: "The power is off",
-      text: "It went off halfway through saving. The walker goes on without it, so the track will have a gap until you switch the tracker back on.",
+      text: `It went off halfway through saving. ${
+        state.walker === "path"
+          ? "The walker goes on without it, so the track will have a gap"
+          : "The walker has no arrow to follow, and waits"
+      } until you switch the tracker back on.`,
       attention: true,
     };
   }
@@ -49,10 +53,68 @@ export function message(state: Snapshot): Message {
       attention: true,
     };
   }
+  return undefined;
+}
+
+/** From the warning, or from the button, until the walker is on the path again. */
+export const isComingBack = ({ walker, mode, guidance, powered }: Snapshot): boolean =>
+  powered && walker === "guided" && mode === "route" && guidance !== undefined;
+
+/** Where the tracker leads the walker, when that is not simply along the path. */
+function guiding(state: Snapshot): Message | undefined {
+  const { guidance, line, mode, walker } = state;
+  if (guidance && isComingBack(state)) {
+    return {
+      title: `${guidance.isOff ? "Off" : "Back to"} the route, ${walking(guidance.off)}`,
+      text: "The tracker warns after three positions in a row more than 36 m away. The walker now follows its arrow to the closest part, and the clock runs slower for a moment.",
+      attention: guidance.isOff,
+    };
+  }
+  if (walker === "astray") {
+    return {
+      title: "A wrong turn",
+      text: "The walker hasn't noticed. The tracker warns at the third position in a row that is more than 36 m from the route.",
+      attention: false,
+    };
+  }
+  if (walker === "arrived") {
+    return {
+      title: "Arrived",
+      text: "The tracker says so within 15 m, because GPS is not more exact than that. The walker waits here.",
+      attention: false,
+    };
+  }
+  if (!guidance || mode === "route" || line.length === 0) return undefined;
   return {
-    title: `Recording since ${timeOfDay(0)}`,
-    text: state.lastRestart
-      ? restarted(state.lastRestart)
+    title: `Going back, ${walking(guidance.toEnd)} to go`,
+    text:
+      mode === "straight"
+        ? "Straight to the place, whatever is in between. A real wearer has to walk around water and fences."
+        : "The walker sees no map and follows only the arrow. It leads along the recorded track, without the loops in it.",
+    attention: false,
+  };
+}
+
+/** What matters most at this moment. */
+export function message(state: Snapshot): Message {
+  return trouble(state) ?? guiding(state) ?? following(state);
+}
+
+function following(state: Snapshot): Message {
+  const { guidance, lastRestart } = state;
+  if (!guidance) {
+    return {
+      title: `Recording since ${timeOfDay(0)}`,
+      text: "The tracker is waiting for its first position.",
+      attention: false,
+    };
+  }
+  return {
+    title: guidance.isFinished
+      ? "At the finish"
+      : `Next: ${turnName(guidance.next)}, ${walking(guidance.toNext)}`,
+    text: lastRestart
+      ? restarted(lastRestart)
       : `${count(pointsIn(state), "point")} stored. The last few are only in memory, until there are ten seconds of them.`,
     attention: false,
   };

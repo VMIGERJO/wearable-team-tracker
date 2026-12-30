@@ -24,6 +24,9 @@ public:
             const WalkMark mark = DecodeMark(slot);
             walk = mark.walk;
             under_way = mark.is_start;
+            saved = 0;
+        } else if (KindOf(slot) == SlotKind::kSaved) {
+            saved = DecodeSaved(slot).number;
         }
         if (next_ != nullptr) {
             next_->OnSlot(slot);
@@ -32,6 +35,7 @@ public:
 
     std::uint16_t walk = 0;
     bool under_way = false;
+    std::uint8_t saved = 0;
     SlotBytes last{};
 
 private:
@@ -60,6 +64,7 @@ RecordStatus TrackRecorder::Mount(SlotSink* sink) {
     const LogStatus status = log_.Mount({}, &tail);
     recording_ = status == LogStatus::kOk && tail.under_way;
     walk_ = tail.walk;
+    saved_ = tail.saved;
     part_ = {};
     return Translate(status);
 }
@@ -75,6 +80,7 @@ RecordStatus TrackRecorder::Start(const PointTime& time) {
     if (status == RecordStatus::kOk) {
         walk_ = mark.walk;
         recording_ = true;
+        saved_ = 0;
         part_ = {};
     }
     return status;
@@ -95,6 +101,29 @@ RecordStatus TrackRecorder::Stop(const PointTime& time) {
     mark.device_id = device_id_;
     const RecordStatus status = Store(Encode(mark));
     recording_ = status != RecordStatus::kOk;
+    return status;
+}
+
+RecordStatus TrackRecorder::SavePoint(const PointTime& time, const Position& position) {
+    if (!recording_) {
+        return RecordStatus::kNotStarted;
+    }
+    if (saved_ == 255) {
+        return RecordStatus::kFull;
+    }
+    if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
+        return status;
+    }
+    SavedPoint point;
+    point.walk = walk_;
+    point.number = static_cast<std::uint8_t>(saved_ + 1U);
+    point.time = time.seconds;
+    point.clock_was_set = time.clock_was_set;
+    point.position = position;
+    const RecordStatus status = Store(Encode(point));
+    if (status == RecordStatus::kOk) {
+        saved_ = point.number;
+    }
     return status;
 }
 

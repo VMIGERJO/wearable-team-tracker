@@ -1,5 +1,8 @@
 #pragma once
 
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <vector>
 
 #include "team_tracker/track.hpp"
@@ -10,6 +13,8 @@ public:
     void OnSlot(const device_kit::SlotBytes& slot) override {
         if (team_tracker::KindOf(slot) == team_tracker::SlotKind::kMark) {
             marks.push_back(team_tracker::DecodeMark(slot));
+        } else if (team_tracker::KindOf(slot) == team_tracker::SlotKind::kSaved) {
+            saved.push_back(team_tracker::DecodeSaved(slot));
         } else {
             parts.push_back(team_tracker::DecodePart(slot));
         }
@@ -33,4 +38,11 @@ public:
 
     std::vector<team_tracker::WalkMark> marks;
     std::vector<team_tracker::TrackPart> parts;
+    std::vector<team_tracker::SavedPoint> saved;
 };
+
+// A route that the code of the routes app made. simulation/routes/README.md tells how.
+inline std::string RouteFile(const std::string& name) {
+    std::ifstream file(std::string(SOURCE_FOLDER) + "/simulation/routes/" + name);
+    return {std::istreambuf_iterator<char>(file), {}};
+}

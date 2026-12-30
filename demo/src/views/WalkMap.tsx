@@ -46,6 +46,9 @@ const fixPath = (
     .map((fix) => shape(fix.place))
     .join("");
 
+/** A flag on its pole. */
+const flag = (place: Place): string => `M${at(place)}v-30l20 8l-20 8`;
+
 /** What never changes: the ground, the trees, the water and the footpath. */
 function Ground({ world, scale }: { world: World; scale: number }): ComponentChildren {
   return (
@@ -79,13 +82,18 @@ function Walker({ state, scale }: { state: Snapshot; scale: number }): Component
   );
 }
 
-function Legend({ close }: { close: boolean }): ComponentChildren {
+function Legend({ close, state }: { close: boolean; state: Snapshot }): ComponentChildren {
+  const { line: followed, mode, saved } = state;
   return (
     <ul className="legend">
       <li className="place">Real place, unknown to the tracker</li>
       <li className="fix">GPS, one dot per second</li>
       <li className="refused">GPS, refused</li>
       <li className="track">Stored track</li>
+      {followed.length > 0 && (
+        <li className="followed">{mode === "route" ? "Route" : "Way back"}</li>
+      )}
+      {saved.length > 0 && <li className="flag">Saved place</li>}
       {close && <li className="waiting">Only in memory</li>}
     </ul>
   );
@@ -98,8 +106,12 @@ export function WalkMap(props: {
   close?: boolean;
 }): ComponentChildren {
   const { state, world, close = false } = props;
-  const { fixes, parts, waiting, real } = state;
+  const { fixes, parts, waiting, real, line: followed, mode, here, saved } = state;
   const track = useMemo(() => trackLines(parts).map(line).join(""), [parts]);
+  const target = followed.at(-1);
+  const way = useMemo(() => line(followed), [followed]);
+  const shown =
+    mode === "straight" ? line([here, target].filter((spot) => spot !== undefined)) : way;
   const height = (CLOSE * HEIGHT) / WIDTH;
   const view = close
     ? [real.place.east - CLOSE / 2, HEIGHT - real.place.north - height / 2, CLOSE, height]
@@ -120,6 +132,7 @@ export function WalkMap(props: {
       >
         <Ground world={world} scale={close ? 0.3 : 1} />
         <path className="track" d={track} />
+        <path className="followed" d={shown} />
         <path className="fix" d={fixPath(fixes, false, (place) => dot(place, 4 * scale))} />
         <path
           className="refused"
@@ -131,6 +144,7 @@ export function WalkMap(props: {
             d={waiting.flatMap((point) => (point ? [dot(point, 8 * scale)] : [])).join("")}
           />
         )}
+        <path className="flag" d={saved.map(({ place }) => flag(place)).join("")} />
         <Walker state={state} scale={scale} />
         {!close && (
           <g className="map-text">
@@ -144,7 +158,7 @@ export function WalkMap(props: {
           </g>
         )}
       </svg>
-      <Legend close={close} />
+      <Legend close={close} state={state} />
     </section>
   );
 }

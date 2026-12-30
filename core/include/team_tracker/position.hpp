@@ -14,6 +14,20 @@ struct Position {
     }
 };
 
+// Metres east and north of some position.
+struct Spot {
+    float east = 0.0F;
+    float north = 0.0F;
+};
+
+// Where `to` lies, seen from `from`.
+Spot OffsetMetres(const Position& from, const Position& to);
+float Distance(const Spot& a, const Spot& b);
+// Degrees from true north, clockwise, from 0 up to 360.
+float Direction(const Spot& from, const Spot& to);
+// How far to turn from one direction to the other, from -180 to 180. Right is positive.
+float TurnBetween(float from, float to);
+
 // Treats the earth as flat between the two, which is fine for a walk.
 float DistanceMetres(const Position& from, const Position& to);
 

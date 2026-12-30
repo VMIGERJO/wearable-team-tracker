@@ -30,6 +30,6 @@ The four that are not used yet may change when the first code needs them.
 | Recognise activity | Yes | No | No |
 | Exchange over USB | Yes | Yes | No |
 
-Most of these functions don't exist yet. The table fixes which board will get them.
+Tracks and routes work in simulation. The table fixes which board will get the other functions. The code for routes and the arrow is described in [navigation](navigation.md).
 
 The build finds the folders by itself and makes one test program for each, with that board's list. A new board therefore needs only its own folder. The parts lists come from the makers' descriptions and are checked at gates 1 and 5.

@@ -1,10 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Modules } from "../sim/hardware.ts";
 import { type Snapshot, Walk, type World } from "../sim/walk.ts";
+import { isComingBack } from "./status.ts";
 
 /** Twenty times as fast as a real walk. */
 const TICK_MS = 100;
 const SECONDS_PER_TICK = 2;
+/** Coming back to the route takes half a minute, too short to see at full speed. */
+const SLOW_TICK_MS = 200;
 /** Start with some track, so the map is not empty. */
 const HEAD_START_SECONDS = 300;
 
@@ -28,15 +31,19 @@ export function useWalk(modules: Modules): WalkControl {
   const [state, setState] = useState(walk.snapshot);
   const [running, setRunning] = useState(true);
   const ticking = running && !state.full;
+  const slow = isComingBack(state);
 
   useEffect(() => {
     if (!ticking) return;
-    const timer = setInterval(() => {
-      for (let i = 0; i < SECONDS_PER_TICK; i++) walk.second();
-      setState(walk.snapshot);
-    }, TICK_MS);
+    const timer = setInterval(
+      () => {
+        for (let i = 0; i < (slow ? 1 : SECONDS_PER_TICK); i++) walk.second();
+        setState(walk.snapshot);
+      },
+      slow ? SLOW_TICK_MS : TICK_MS,
+    );
     return () => clearInterval(timer);
-  }, [walk, ticking]);
+  }, [walk, ticking, slow]);
 
   return {
     state,

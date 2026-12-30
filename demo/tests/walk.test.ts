@@ -106,3 +106,115 @@ test("a full memory keeps what it has", () => {
   expect(walk.snapshot.used).toBe(walk.snapshot.capacity);
   expect(walk.snapshot.parts.length).toBe(1023);
 });
+
+const farthest = (walk: Walk): number => {
+  const { place } = walk.snapshot.real;
+  return Math.min(
+    ...walk.world.path.map((spot) =>
+      Math.hypot(spot.east - place.east, spot.north - place.north),
+    ),
+  );
+};
+const until = (walk: Walk, done: () => boolean, most: number): number => {
+  let seconds = 0;
+  for (; !done() && seconds < most; seconds++) walk.second();
+  return seconds;
+};
+
+test("TT-08: the device follows the route, counts down, and begins again after the finish", () => {
+  const walk = walkFor(60);
+  const first = walk.snapshot.guidance!;
+  expect(walk.snapshot.mode).toBe("route");
+  expect(first.toEnd).toBeGreaterThan(2300);
+  pass(walk, 60);
+  expect(first.toNext - walk.snapshot.guidance!.toNext).toBeGreaterThan(50);
+  let warnings = 0;
+  let finished = 0;
+  for (let i = 0; i < 2200; i++) {
+    walk.second();
+    warnings += Number(walk.snapshot.guidance?.isOff);
+    finished += Number(walk.snapshot.guidance?.isFinished);
+  }
+  expect(warnings).toBe(0);
+  expect(finished).toBeGreaterThan(30);
+  expect(finished).toBeLessThan(90);
+  expect(walk.snapshot.guidance!.isFinished).toBe(false);
+});
+
+test("TT-08: after a wrong turn the device warns, and its arrow leads back to the path", () => {
+  for (let seed = 0; seed < 12; seed++) {
+    const walk = walkFor(250 + 130 * seed, seed);
+    walk.takeWrongTurn();
+    expect(until(walk, () => walk.snapshot.guidance!.isOff, 150)).toBeLessThan(150);
+    expect(farthest(walk)).toBeGreaterThan(20);
+    until(walk, () => walk.snapshot.walker === "path", 200);
+    pass(walk, 40);
+    expect(walk.snapshot.walker).toBe("path");
+    expect(farthest(walk)).toBeLessThan(6);
+  }
+});
+
+test("TT-09: the arrow leads back to the start, and then to the route again", () => {
+  const walk = walkFor(700);
+  const start = walk.world.path[0]!;
+  walk.goBack(0, false);
+  expect(walk.snapshot.mode).toBe("back");
+  expect(walk.snapshot.line.length).toBeGreaterThan(50);
+  until(walk, () => walk.snapshot.walker === "arrived", 1200);
+  const { place } = walk.snapshot.real;
+  expect(Math.hypot(place.east - start.east, place.north - start.north)).toBeLessThan(35);
+  pass(walk, 30);
+  expect(walk.snapshot.real.place).toEqual(place);
+  walk.followRoute();
+  pass(walk, 60);
+  expect(walk.snapshot.walker).toBe("path");
+  expect(walk.snapshot.real.place).not.toEqual(place);
+});
+
+test("TT-09: a saved place survives a power cut, and both ways lead to it", () => {
+  for (const straight of [false, true]) {
+    const walk = walkFor(300, 4);
+    walk.savePlace();
+    const { place } = walk.snapshot.real;
+    pass(walk, 300);
+    walk.cutPower();
+    walk.switchOn();
+    expect(walk.snapshot.brokenEver).toBe(0);
+    expect(walk.snapshot.saved).toHaveLength(1);
+    expect(walk.snapshot.torn).toHaveLength(1);
+    pass(walk, 20);
+    walk.goBack(1, straight);
+    until(walk, () => walk.snapshot.walker === "arrived", 900);
+    const { place: end } = walk.snapshot.real;
+    expect(Math.hypot(place.east - end.east, place.north - end.north)).toBeLessThan(35);
+  }
+});
+
+test("a guided walker waits without an arrow", () => {
+  const walk = walkFor(400);
+  walk.goBack(0, false);
+  pass(walk, 60);
+  walk.setGpsBlocked(true);
+  pass(walk, 5);
+  const { place } = walk.snapshot.real;
+  pass(walk, 30);
+  expect(walk.snapshot.real.place).toEqual(place);
+  walk.setGpsBlocked(false);
+  pass(walk, 30);
+  expect(walk.snapshot.real.place).not.toEqual(place);
+  walk.cutPower();
+  pass(walk, 30);
+  walk.switchOn();
+  // The device has forgotten the way back, so it leads to the route.
+  pass(walk, 120);
+  expect(walk.snapshot.mode).toBe("route");
+  expect(walk.snapshot.walker).toBe("path");
+});
+
+test("a wrong turn without GPS ends in waiting, not outside the map", () => {
+  const walk = walkFor(400);
+  walk.takeWrongTurn();
+  walk.setGpsBlocked(true);
+  pass(walk, 300);
+  expect(farthest(walk)).toBeLessThan(10);
+});

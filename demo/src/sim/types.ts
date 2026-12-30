@@ -24,6 +24,30 @@ export interface TrackPart {
   heading: number | undefined;
 }
 
+/** A place that the device stored to go back to. */
+export interface SavedPlace {
+  slot: number;
+  place: Place;
+}
+
+/** In the order of GuideMode in guide.hpp. */
+export const guideModes = ["none", "route", "back", "straight"] as const;
+export type GuideMode = (typeof guideModes)[number];
+
+/** What the device would show on its screen. Distances are in metres. */
+export interface Guidance {
+  /** A code of the routes app. */
+  next: number;
+  toNext: number;
+  toEnd: number;
+  /** To the closest part of the route. */
+  off: number;
+  isOff: boolean;
+  isFinished: boolean;
+  /** Degrees to turn from where the walker faces, right is positive. */
+  arrow: number;
+}
+
 /** In thousandths of g. */
 export type Acceleration = [x: number, y: number, z: number];
 

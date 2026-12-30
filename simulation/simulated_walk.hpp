@@ -35,6 +35,8 @@ public:
     Place At(double distance) const;
     // Degrees from true north, clockwise.
     double Direction(double distance) const;
+    // Metres from the start to the part that is closest to this place.
+    double Nearest(const Place& place) const;
 
 private:
     std::vector<Place> points_;
@@ -65,11 +67,18 @@ public:
     void SetStanding(bool standing) { standing_ = standing; }
     void SetSpeed(double metres_per_second) { usual_speed_ = metres_per_second; }
 
+    // Leaves the path and walks straight on in this direction, in degrees from true north. Call it
+    // again to turn.
+    void Steer(double degrees);
+    // Walks to the closest part of the path and follows it again.
+    void BackToPath();
+    bool OnPath() const { return going_ == Going::kPath; }
+
     // What really happens. The device never sees this.
     std::uint32_t Seconds() const { return seconds_; }
     double Distance() const { return distance_; }
-    Place TruePlace() const { return path_.At(distance_); }
-    double TrueDirection() const { return path_.Direction(distance_); }
+    Place TruePlace() const { return OnPath() ? path_.At(distance_) : place_; }
+    double TrueDirection() const { return OnPath() ? path_.Direction(distance_) : direction_; }
     std::uint32_t TrueSteps() const { return static_cast<std::uint32_t>(steps_); }
     const Path& Way() const { return path_; }
 
@@ -91,7 +100,11 @@ public:
 private:
     static constexpr std::uint32_t kSearchSeconds = 4;
 
+    enum class Going { kPath, kFree, kToPath };
+
     void Walk();
+    void Move(double metres);
+    void TurnToPath();
     void MoveGps();
     void MoveCompass();
 
@@ -102,6 +115,10 @@ private:
     bool standing_ = false;
     double speed_ = 0;
     double distance_ = 0;
+    // Used away from the path.
+    Going going_ = Going::kPath;
+    Place place_;
+    double direction_ = 0;
     double steps_ = 0;
 
     bool gps_blocked_ = false;

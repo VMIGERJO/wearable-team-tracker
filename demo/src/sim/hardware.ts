@@ -1,8 +1,12 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
   type Acceleration,
+  type Guidance,
+  type GuideMode,
+  guideModes,
   type Place,
   type Point,
+  type SavedPlace,
   SAMPLES_PER_SECOND,
   type TrackPart,
   type Wood,
@@ -32,6 +36,9 @@ interface HardwareExports {
   power_on: () => void;
   advance_second: () => void;
   set_standing: (standing: number) => void;
+  steer: (degrees: number) => void;
+  back_to_path: () => void;
+  on_path: () => number;
   block_gps: (blocked: number) => void;
   jump_gps: (seconds: number) => void;
   gps_read: () => number;
@@ -63,6 +70,26 @@ interface DeviceExports {
   second: () => number;
   read_new: () => number;
   show_waiting: () => void;
+  save_point: () => number;
+  route_address: () => number;
+  route_room: () => number;
+  load_route: (size: number) => number;
+  follow_route: () => number;
+  go_back: (target: number, straight: number) => number;
+  guide_mode: () => number;
+  guide_read: () => number;
+  guide_next: () => number;
+  guide_to_next: () => number;
+  guide_to_end: () => number;
+  guide_off: () => number;
+  guide_is_off: () => number;
+  guide_is_finished: () => number;
+  guide_arrow: () => number;
+  line_count: () => number;
+  line_latitude: () => number;
+  line_longitude: () => number;
+  line_east: (point: number) => number;
+  line_north: (point: number) => number;
   has_position: () => number;
   latitude: () => number;
   longitude: () => number;
@@ -121,6 +148,16 @@ export class Hardware {
   }
   setStanding(standing: boolean): void {
     this.#exports.set_standing(Number(standing));
+  }
+  /** The walker leaves the path in this direction, or turns to it. */
+  steer(degrees: number): void {
+    this.#exports.steer(degrees);
+  }
+  backToPath(): void {
+    this.#exports.back_to_path();
+  }
+  get onPath(): boolean {
+    return this.#exports.on_path() !== 0;
   }
   blockGps(blocked: boolean): void {
     this.#exports.block_gps(Number(blocked));
@@ -231,6 +268,7 @@ export class Device {
   readonly #exports: DeviceExports;
   readonly #hardware: Hardware;
   #parts: TrackPart[] = [];
+  #saved: SavedPlace[] = [];
 
   /** Throws a PowerCut if the power fails while it starts. */
   constructor(modules: Modules, hardware: Hardware) {
@@ -250,6 +288,9 @@ export class Device {
           steps,
           heading: heading < 0 ? undefined : heading,
         });
+      },
+      on_saved: (slot: number, latitude: number, longitude: number) => {
+        this.#saved.push({ slot, place: hardware.toPlace(latitude, longitude) });
       },
       on_point: (hasPosition: number, latitude: number, longitude: number) => {
         this.#parts
@@ -276,10 +317,11 @@ export class Device {
   }
 
   /** What was stored since the last call, read back from the flash. The first time all of it. */
-  readNew(): TrackPart[] {
+  readNew(): { parts: TrackPart[]; saved: SavedPlace[] } {
     this.#parts = [];
+    this.#saved = [];
     this.#check(this.#exports.read_new());
-    return this.#parts;
+    return { parts: this.#parts, saved: this.#saved };
   }
 
   /** The points that are only in memory, and would be lost now. */
@@ -287,6 +329,53 @@ export class Device {
     this.#parts = [];
     this.#exports.show_waiting();
     return this.#parts[0]?.points ?? [];
+  }
+
+  /** Saves this place, to go back to. Returns false without a position. */
+  savePoint(): boolean {
+    return this.#exports.save_point() === 0;
+  }
+
+  /** Gives it a route as the routes app writes it, and starts to follow that. */
+  loadRoute(text: string): void {
+    const bytes = new TextEncoder().encode(text);
+    const { memory, route_address: address, route_room: room } = this.#exports;
+    if (bytes.length > room()) throw new Error("The route is too long");
+    new Uint8Array(memory.buffer, address(), bytes.length).set(bytes);
+    this.#check(this.#exports.load_route(bytes.length));
+  }
+  followRoute(): void {
+    this.#exports.follow_route();
+  }
+  /** To the start of the walk (0) or a saved point (1 and up). */
+  goBack(target: number, straight: boolean): boolean {
+    return this.#exports.go_back(target, Number(straight)) !== 0;
+  }
+  get guideMode(): GuideMode {
+    return guideModes[this.#exports.guide_mode()] ?? "none";
+  }
+  /** Undefined without a position. */
+  get guidance(): Guidance | undefined {
+    const device = this.#exports;
+    if (!device.guide_read()) return undefined;
+    return {
+      next: device.guide_next(),
+      toNext: device.guide_to_next(),
+      toEnd: device.guide_to_end(),
+      off: device.guide_off(),
+      isOff: device.guide_is_off() !== 0,
+      isFinished: device.guide_is_finished() !== 0,
+      arrow: device.guide_arrow(),
+    };
+  }
+  /** The route or way back that it follows now. */
+  get line(): Place[] {
+    const device = this.#exports;
+    const origin = this.#hardware.toPlace(device.line_latitude(), device.line_longitude());
+    return Array.from({ length: device.line_count() }, (_, i) => ({
+      east: origin.east + device.line_east(i),
+      north: origin.north + device.line_north(i),
+    }));
   }
 
   /** Where the device thinks it is. */

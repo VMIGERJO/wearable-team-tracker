@@ -76,8 +76,8 @@ export function Motion({ state }: { state: Snapshot }): ComponentChildren {
       </dl>
       <p>
         The compass is off by some degrees: it points to magnetic north, and metal nearby pulls
-        at it. For now, steps and compass are only stored with the track. In milestone 6 they
-        take over when GPS is gone.
+        at it. The arrow that shows the way uses it as it is. The steps are only stored with the
+        track. In milestone 6 both take over when GPS is gone.
       </p>
     </section>
   );

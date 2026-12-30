@@ -24,6 +24,13 @@ RecordStatus Tracker::Second() {
     return recorder_.Add(Time(), here_, steps, has_heading_ ? &heading_ : nullptr);
 }
 
+RecordStatus Tracker::SavePoint() {
+    if (!here_.has_position) {
+        return RecordStatus::kNotStarted;
+    }
+    return recorder_.SavePoint(Time(), here_.position);
+}
+
 PointTime Tracker::Time() {
     PointTime time;
     time.clock_was_set = devices_.clock.Now(time.seconds);

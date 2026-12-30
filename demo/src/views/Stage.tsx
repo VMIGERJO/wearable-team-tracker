@@ -90,6 +90,15 @@ export function Stage(props: {
     }
   }, [state]);
 
+  // The arrow on the screen of the tracker.
+  useEffect(() => {
+    for (const arrow of box.current?.querySelectorAll<SVGElement>('[data-name="arrow"]') ??
+      []) {
+      arrow.style.transform = `rotate(${state.guidance?.arrow ?? 0}deg)`;
+      arrow.style.visibility = state.guidance ? "visible" : "hidden";
+    }
+  }, [state.guidance]);
+
   useEffect(() => {
     for (const part of box.current?.querySelectorAll(".hit") ?? []) {
       part.setAttribute("aria-pressed", String(part.getAttribute("data-open") === view));
@@ -123,6 +132,7 @@ export function Stage(props: {
         className="strip"
         data-power={state.powered ? "on" : "off"}
         data-gps={gpsState(state)}
+        data-route={state.guidance?.isOff ? "off" : "on"}
         data-walker={state.standing ? "standing" : "walking"}
         dangerouslySetInnerHTML={drawings}
       />
