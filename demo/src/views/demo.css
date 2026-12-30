@@ -628,6 +628,12 @@
     flex-wrap: wrap;
   }
 }
+/* No room for the hints as well. The status line still says what happens. */
+@media (min-width: 48.01rem) and (max-width: 66rem) and (max-height: 58rem) {
+  .beside .try li span {
+    display: none;
+  }
+}
 .try b {
   display: none;
 }
