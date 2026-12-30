@@ -7,6 +7,7 @@ import { HundredCuts } from "./HundredCuts.tsx";
 import { Layout, Memory } from "./Memory.tsx";
 import { Motion } from "./Motion.tsx";
 import { Planned } from "./Planned.tsx";
+import { Try } from "./Try.tsx";
 import type { WalkControl } from "./use-walk.ts";
 import type { Part } from "./views.ts";
 import { WalkMap } from "./WalkMap.tsx";
@@ -25,10 +26,13 @@ export function Details({
   switch (view) {
     case "gps":
       return (
-        <div className="halves">
-          <WalkMap state={state} world={world} close />
+        <>
+          <div className="beside">
+            <Try control={control} />
+            <WalkMap state={state} world={world} close />
+          </div>
           <Gps state={state} />
-        </div>
+        </>
       );
     case "motion":
       return <Motion state={state} />;

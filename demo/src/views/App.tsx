@@ -60,8 +60,10 @@ export function App({ modules }: { modules: Modules }): ComponentChildren {
       <div className="opened">
         {view === "overview" ? (
           <>
-            <Try control={control} />
-            <WalkMap state={control.state} world={control.world} />
+            <div className="beside">
+              <Try control={control} />
+              <WalkMap state={control.state} world={control.world} />
+            </div>
             <Folded title="What is built so far, and what is simulated">
               <Parts />
             </Folded>

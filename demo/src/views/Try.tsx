@@ -1,8 +1,10 @@
 import type { ComponentChildren } from "preact";
+import { showPicture } from "./show-picture.ts";
 import { message } from "./status.ts";
 import type { WalkControl } from "./use-walk.ts";
 import type { Part } from "./views.ts";
 
+/** Sits in a `beside` with the chart or map that it changes. */
 export function Try({ control }: { control: WalkControl }): ComponentChildren {
   const { state, act, running, setRunning, startOver } = control;
   const { powered, gpsBlocked, jumping, standing } = state;
@@ -10,7 +12,7 @@ export function Try({ control }: { control: WalkControl }): ComponentChildren {
     {
       part: "track",
       on: !powered,
-      label: powered ? "Cut the power" : "Switch the power on",
+      label: powered ? "Cut the power" : "Power back on",
       text: "The track on the map gets a gap. What was stored has to come back.",
       run: () => act((walk) => (powered ? walk.cutPower() : walk.switchOn())),
     },
@@ -52,12 +54,22 @@ export function Try({ control }: { control: WalkControl }): ComponentChildren {
       {/* The strip above has room for the title only on a phone. */}
       <p className="status-text small">{message(state).text}</p>
       <ul>
-        {things.map(({ part, on, label, text, run }) => (
-          <li key={part}>
-            <button type="button" className={on ? "is-on" : "quiet"} onClick={run}>
+        {things.map(({ part, on, label, text, run }, place) => (
+          <li key={part} style={{ "--place": place }}>
+            <button
+              type="button"
+              className={on ? "is-on" : "quiet"}
+              onClick={(event) => {
+                run();
+                showPicture(event.currentTarget);
+              }}
+            >
               {label}
             </button>
-            <span className="muted small">{text}</span>
+            <span className="muted small">
+              <b>{label}: </b>
+              {text}
+            </span>
           </li>
         ))}
       </ul>

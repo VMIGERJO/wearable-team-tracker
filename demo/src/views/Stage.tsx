@@ -68,7 +68,19 @@ export function Stage(props: {
 }): ComponentChildren {
   const { control, view, open } = props;
   const { state } = control;
+  const stage = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
+
+  // The chart or map below takes the height that is left.
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const size = new ResizeObserver(() =>
+      document.documentElement.style.setProperty("--stage", `${element.offsetHeight}px`),
+    );
+    size.observe(element);
+    return () => size.disconnect();
+  }, []);
 
   useEffect(() => {
     for (const [name, text] of Object.entries(liveTexts(state))) {
@@ -105,7 +117,7 @@ export function Stage(props: {
   }, [view, open]);
 
   return (
-    <div className="stage drawing">
+    <div ref={stage} className="stage drawing">
       <div
         ref={box}
         className="strip"
