@@ -57,3 +57,7 @@ cmake -G Ninja -S . -B build && cmake --build build && ctest --test-dir build -j
 ```
 
 All walks, places and device numbers in this repository are invented.
+
+## Licence
+
+[MIT](LICENSE)
