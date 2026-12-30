@@ -46,7 +46,7 @@ export function Details({
       );
     case "routes":
       return (
-        <Planned title="Routes in, walks out">
+        <Planned title="Swapping routes and walks with my routes app">
           <p>
             A route planned in my routes app will go to the tracker over a USB cable, and
             recorded walks will go back. Following a route and finding the way back come first,

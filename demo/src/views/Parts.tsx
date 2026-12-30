@@ -28,7 +28,11 @@ const parts: { name: string; text: string; kind: Kind }[] = [
     text: "Next turn, a warning off the route, and the way back",
     kind: "planned",
   },
-  { name: "Routes app", text: "Routes in and walks out over USB", kind: "planned" },
+  {
+    name: "Routes app",
+    text: "Sends planned routes to the tracker and gets recorded walks back, over USB",
+    kind: "planned",
+  },
   { name: "Teammates", text: "Positions and a call for help by radio", kind: "planned" },
   {
     name: "Position without GPS",
