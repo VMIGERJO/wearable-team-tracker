@@ -83,7 +83,7 @@ function Legend({ close }: { close: boolean }): ComponentChildren {
   return (
     <ul className="legend">
       <li className="place">Real place, unknown to the tracker</li>
-      <li className="fix">GPS, last minute</li>
+      <li className="fix">GPS, one dot per second</li>
       <li className="refused">GPS, refused</li>
       <li className="track">Stored track</li>
       {close && <li className="waiting">Only in memory</li>}
