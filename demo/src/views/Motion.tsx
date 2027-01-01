@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { type Acceleration, SAMPLES_PER_SECOND } from "../sim/types.ts";
 import type { Snapshot } from "../sim/walk.ts";
-import { wind } from "./format.ts";
+import { wind } from "../shared/format.ts";
 
 const SHOWN = 4 * SAMPLES_PER_SECOND;
 const STEP = 3;

@@ -1,9 +1,11 @@
-// The simulated hardware of the demo: the same walk and flash as in the tests.
+// The simulated hardware of the demo: the same walk, flash, radio and teammates as in the tests.
 #include <algorithm>
 #include <array>
 #include <optional>
 
+#include "crypto.hpp"
 #include "simulated_flash.hpp"
+#include "simulated_team.hpp"
 #include "simulated_walk.hpp"
 
 #define TO_PAGE(name) __attribute__((export_name(#name), used))
@@ -17,6 +19,12 @@ std::optional<SimulatedMotion> motion;
 std::optional<SimulatedCompass> compass;
 std::optional<SimulatedClock> device_clock;
 team_tracker::Fix fix;
+// The visitor has radio 0, and the teammates the others.
+std::optional<SimulatedFlash> team_flash;
+std::optional<SimulatedTeam> team;
+std::uint64_t power_on_at = 0;
+bool is_sos_down = false;
+constexpr std::size_t kTeammates = 7;
 // The page copies flash data and motion samples through here.
 alignas(4) std::array<std::uint8_t, 512> transfer{};
 
@@ -42,6 +50,93 @@ TO_PAGE(create) void create(std::uint32_t sectors, std::uint32_t seed) {
     motion.emplace(*walk);
     compass.emplace(*walk);
     device_clock.emplace(*walk);
+    team_flash.emplace(6 * device_kit::kSectorSize, seed + 1);
+    team.emplace(seed);
+    power_on_at = 0;
+    team->net.AddRadio();
+}
+// The message for the first member is in the transfer buffer. The others get the same one with their
+// own number. Returns false if one of them does not accept it.
+TO_PAGE(create_team) int create_team(std::uint32_t size, std::uint32_t seed) {
+    constexpr team_tracker::Parts kFull{true, true, true, true, true, true};
+    for (std::uint32_t i = 1; i <= kTeammates; ++i) {
+        team->members.push_back(std::make_unique<SimulatedMember>(
+            team->net, team->net.AddRadio(), seed + 10 * i, kFull, Hash, kCipher));
+        SimulatedMember& member = *team->members.back();
+        member.walk.StartAt(300.0 * i);
+        member.walk.SetSpeed(1.0 + 0.1 * (i % 4));
+        member.walk.SetStanding(i == kTeammates);
+        member.crystal_error = (i % 2 == 0 ? 1 : -1) * 15e-6;
+        transfer[0] = static_cast<std::uint8_t>(i + 1);
+        if (!member.SwitchOn() || member.Team().SetUp(transfer.data(), size) !=
+                                      team_tracker::Team::SetupStatus::kOk) {
+            return 0;
+        }
+    }
+    return 1;
+}
+// A twentieth of a second for the radio and the teammates.
+TO_PAGE(tick) void tick() { team->Tick(); }
+TO_PAGE(radio_send) void radio_send(std::uint32_t size) {
+    device_kit::Message message;
+    message.size = std::min<std::size_t>(size, message.bytes.size());
+    std::copy_n(transfer.begin(), message.size, message.bytes.begin());
+    team->net.Send(0, message);
+}
+TO_PAGE(radio_receive) std::uint32_t radio_receive() {
+    device_kit::Message message;
+    if (!team->net.Receive(0, message)) {
+        return 0;
+    }
+    std::copy_n(message.bytes.begin(), message.size, transfer.begin());
+    return message.size;
+}
+TO_PAGE(block_radio) void block_radio(int blocked) { team->net.Block(0, blocked != 0); }
+// Someone who recorded a message of a teammate sends it again. Takes one that is a while old.
+TO_PAGE(repeat_message) int repeat_message() {
+    for (const auto& one : team->net.Transmissions()) {
+        if (one.from == 1) {
+            team->net.Intrude(one.message);
+            return 1;
+        }
+    }
+    return 0;
+}
+// The airtime that the visitor's radio used in the last hour, in seconds.
+TO_PAGE(airtime_used) double airtime_used() {
+    constexpr std::uint64_t kHour = 3'600'000'000;
+    std::uint64_t sum = 0;
+    for (const auto& one : team->net.Transmissions()) {
+        sum += one.from == 0 && one.end + kHour > team->net.Now() ? one.end - one.start : 0;
+    }
+    return static_cast<double>(sum) / 1e6;
+}
+TO_PAGE(press_sos) void press_sos(int down) { is_sos_down = down != 0; }
+TO_PAGE(sos_down) int sos_down() { return is_sos_down; }
+// The teammate with this number holds the button.
+TO_PAGE(call_of) void call_of(std::uint32_t number, int is_calling) {
+    team_tracker::Team& mate = team->members.at(number - 2)->Team();
+    is_calling != 0 ? mate.Call() : mate.EndCall();
+}
+TO_PAGE(micros) double micros() { return static_cast<double>(team->net.Now() - power_on_at); }
+TO_PAGE(pulse_second) std::uint32_t pulse_second() {
+    const std::uint64_t second = team->net.Now() / SimulatedTeam::kSecond;
+    return walk->HasFix() && second * SimulatedTeam::kSecond >= power_on_at
+               ? SimulatedClock::kStartOfWalk + static_cast<std::uint32_t>(second)
+               : 0;
+}
+TO_PAGE(pulse_at) double pulse_at() {
+    const std::uint64_t now = team->net.Now();
+    return static_cast<double>(now - now % SimulatedTeam::kSecond - power_on_at);
+}
+TO_PAGE(team_flash_read) int team_flash_read(std::uint32_t offset, std::uint32_t size) {
+    return size <= transfer.size() && team_flash->Read(offset, transfer.data(), size);
+}
+TO_PAGE(team_flash_write) int team_flash_write(std::uint32_t offset, std::uint32_t size) {
+    return size <= transfer.size() && team_flash->Write(offset, transfer.data(), size);
+}
+TO_PAGE(team_flash_erase) int team_flash_erase(std::uint32_t offset) {
+    return team_flash->EraseSector(offset);
 }
 
 TO_PAGE(transfer_address) std::uint8_t* transfer_address() { return transfer.data(); }
@@ -65,9 +160,16 @@ TO_PAGE(power_on) void power_on() {
     walk->RestartGps();
     walk->Samples().clear();
     device_clock->PowerOn();
+    power_on_at = team->net.Now();
+    // A radio without power keeps nothing.
+    device_kit::Message lost;
+    team->net.Receive(0, lost);
 }
 
-TO_PAGE(advance_second) void advance_second() { walk->AdvanceSecond(); }
+TO_PAGE(advance_second) void advance_second() {
+    walk->AdvanceSecond();
+    team->net.Move(0, walk->TruePlace());
+}
 TO_PAGE(set_standing) void set_standing(int standing) { walk->SetStanding(standing != 0); }
 TO_PAGE(steer) void steer(double degrees) { walk->Steer(degrees); }
 TO_PAGE(back_to_path) void back_to_path() { walk->BackToPath(); }

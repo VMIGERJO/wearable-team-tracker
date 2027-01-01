@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import type { Snapshot } from "../sim/walk.ts";
-import { metres, turnName, walking } from "./format.ts";
+import { walking } from "../shared/format.ts";
+import { metres, turnName } from "./format.ts";
 
 const ROUTE_LIMIT = "36 m";
 const BACK_LIMIT = "21 m";

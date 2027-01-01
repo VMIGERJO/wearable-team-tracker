@@ -31,11 +31,14 @@ if [ ! -d "$kit" ]; then
   tar xzf "$kit.tar.gz" -C ../build
 fi
 
+kit_sources=("$kit"/src/{duty_cycle,hash_log,lora,radio_keys}.cpp)
 flags=(-std=c++17 -Oz -flto -Wall -Wextra -Werror -sSTANDALONE_WASM --no-entry
   -I "$core/include" -I "$kit/include")
 em++ "${flags[@]}" -fno-exceptions -fno-rtti -I "$board" \
-  cpp/device.cpp "$core"/src/*.cpp "$kit/src/hash_log.cpp" -o src/wasm/device.wasm
+  cpp/device.cpp "$core"/src/*.cpp "${kit_sources[@]}" -o src/wasm/device.wasm
+# The teammates run the same team code, so this has the core too.
 em++ "${flags[@]}" -fwasm-exceptions -I "$kit/testing" -I "$simulation" \
-  cpp/hardware.cpp "$simulation/simulated_walk.cpp" "$kit/testing/simulated_flash.cpp" \
-  -o src/wasm/hardware.wasm
+  cpp/hardware.cpp "$core"/src/*.cpp "${kit_sources[@]}" "$simulation/simulated_net.cpp" \
+  "$simulation/simulated_team.cpp" "$simulation/simulated_walk.cpp" \
+  "$kit/testing/simulated_flash.cpp" -o src/wasm/hardware.wasm
 ls -l src/wasm

@@ -11,13 +11,6 @@
   flex-direction: column;
   gap: 1rem;
 }
-.tag {
-  align-self: start;
-  padding: 0.15rem 0.6rem;
-  border: 2px dashed var(--muted);
-  border-radius: var(--radius);
-  font-size: 0.85rem;
-}
 .numbers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -109,6 +102,26 @@
   stroke: var(--panel);
   stroke-width: 2;
 }
+.walk-map .mate path {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+.walk-map .mate text {
+  font-size: 20px;
+  fill: var(--text);
+  stroke: var(--inset);
+  stroke-width: 4px;
+  paint-order: stroke;
+}
+.walk-map .mate circle {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 5;
+}
+.walk-map .mate.calls path {
+  fill: var(--danger);
+}
 .map-text text {
   font-size: 20px;
   fill: var(--muted);
@@ -183,6 +196,12 @@
   height: 0.85rem;
   background: var(--text);
 }
+.legend .mate::before {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--panel);
+  border: 2px solid var(--text);
+}
 .legend .waiting::before {
   border: 2px solid var(--data);
   background: none;
@@ -247,6 +266,14 @@
   stroke: var(--danger);
   stroke-width: 4;
 }
+.strip[data-radio="none"] [data-part="teammates"] .wave {
+  stroke: var(--muted);
+  stroke-dasharray: 1 9;
+}
+.strip[data-radio="sos"] [data-part="teammates"] .wave {
+  stroke: var(--danger);
+  stroke-width: 4;
+}
 .strip[data-walker="standing"] [data-name="steps"] .solid,
 .strip[data-power="off"] [data-name="steps"] .solid {
   fill: var(--line);
@@ -255,10 +282,10 @@
   .plot text {
     font-size: 22px;
   }
-  .map-text text {
+  :is(.map-text, .walk-map .mate) text {
     font-size: 34px;
   }
-  .walk-map .walker > * {
+  .walk-map :is(.walker > *, .mate path) {
     transform: scale(1.8);
   }
 }
@@ -272,10 +299,10 @@
     flex: 1;
     min-height: 0;
   }
-  .beside .map-text text {
-    font-size: 30px;
+  .beside :is(.map-text, .mate) text {
+    font-size: 26px;
   }
-  .beside .walk-map .walker > * {
+  .beside .walk-map :is(.walker > *, .mate path) {
     transform: scale(1.8);
   }
 }

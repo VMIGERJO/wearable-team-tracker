@@ -9,6 +9,7 @@ const code = {
   routePart: 5,
   endWalk: 6,
   erase: 7,
+  setUpTeam: 8,
   hello: 1,
 };
 const REPLY = 0x80;
@@ -124,6 +125,17 @@ export class Computer {
       const part = bytes.subarray(at, at + ROUTE_PART);
       at = this.#ask(code.routePart, [...numbers(at), ...part]).getUint32(0, true);
     }
+  }
+
+  /** What the device gets to become a member of a team, with its own number first. */
+  setUpTeam(own: number, key: Uint8Array, names: readonly string[]): Uint8Array {
+    const message = [own, ...key, names.length];
+    for (const name of names) {
+      const bytes = new TextEncoder().encode(name);
+      message.push(bytes.length, ...bytes);
+    }
+    this.#ask(code.setUpTeam, message);
+    return Uint8Array.from(message);
   }
 
   /** Size of the route that the device keeps in flash. */

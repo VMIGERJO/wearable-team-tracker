@@ -1,0 +1,28 @@
+.team {
+  font-variant-numeric: tabular-nums;
+}
+.team svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.4rem;
+  vertical-align: -0.2rem;
+  fill: var(--data);
+}
+.team .calls > * {
+  border-left-color: var(--danger);
+}
+.team .calls strong {
+  display: block;
+  color: var(--danger);
+}
+@media (max-width: 48rem) {
+  .team {
+    font-size: 0.9rem;
+  }
+  .team :is(th, td) {
+    padding-inline: 0 0.4rem;
+  }
+  .team td {
+    white-space: nowrap;
+  }
+}

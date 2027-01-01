@@ -1,5 +1,18 @@
 import type { Restart, Snapshot } from "../sim/walk.ts";
-import { count, pointsIn, timeOfDay, turnName, walking } from "./format.ts";
+import { ago, walking, wind } from "../shared/format.ts";
+import { needsHelp } from "../shared/teammate.ts";
+import { count, pointsIn, timeOfDay, turnName } from "./format.ts";
+
+const windNames: Record<string, string> = {
+  N: "north",
+  NE: "northeast",
+  E: "east",
+  SE: "southeast",
+  S: "south",
+  SW: "southwest",
+  W: "west",
+  NW: "northwest",
+};
 
 interface Message {
   title: string;
@@ -37,6 +50,40 @@ function exchanging({ usb: { connected, copying, canErase } }: Snapshot): Messag
   };
 }
 
+/** Someone asks for help: a teammate, or the wearer. */
+function calling({ team, radioBlocked }: Snapshot): Message | undefined {
+  const caller = team.mates.find(needsHelp);
+  if (caller) {
+    const { name, distance, direction, age } = caller;
+    return {
+      title: `${name} calls for help`,
+      text: `${
+        distance === undefined
+          ? "The distance is unknown."
+          : `${walking(distance)} to the ${windNames[wind(direction)]}, ${ago(age)}.`
+      } The tracker has confirmed the call by itself, so ${name} knows that it arrived.`,
+      attention: true,
+    };
+  }
+  if (team.sos === "calling") {
+    return {
+      title: "Calling for help",
+      text: radioBlocked
+        ? "Nothing gets out, so nobody can confirm. The tracker keeps trying, also after a power cut."
+        : "The last position goes out every time it is this tracker's turn, until a teammate's tracker confirms.",
+      attention: true,
+    };
+  }
+  if (team.sos === "confirmed") {
+    return {
+      title: "The call has arrived",
+      text: `The tracker of ${team.confirmedBy ?? "a teammate"} confirmed it. Everyone in the team sees the call until the button is held again.`,
+      attention: false,
+    };
+  }
+  return undefined;
+}
+
 /** What goes wrong with the hardware, or was made to go wrong. */
 function trouble(state: Snapshot): Message | undefined {
   if (state.brokenEver > 0) {
@@ -57,6 +104,8 @@ function trouble(state: Snapshot): Message | undefined {
       attention: true,
     };
   }
+  const call = calling(state);
+  if (call) return call;
   if (!state.recording) return exchanging(state);
   if (state.full) {
     return {
@@ -69,6 +118,13 @@ function trouble(state: Snapshot): Message | undefined {
     return {
       title: "No GPS signal",
       text: "Points are now stored without a position. The steps and the compass are stored with them, and a later version will use those to estimate the position.",
+      attention: true,
+    };
+  }
+  if (state.radioBlocked) {
+    return {
+      title: "No radio",
+      text: "The tracker keeps the last positions it heard, and their age goes up. It goes on sending, because it can't know that nobody hears it.",
       attention: true,
     };
   }
@@ -121,9 +177,18 @@ function guiding(state: Snapshot): Message | undefined {
   };
 }
 
+function repeated({ repeating }: Snapshot): Message | undefined {
+  if (!repeating) return undefined;
+  return {
+    title: "An old message came again",
+    text: "Someone recorded a message of Anna and sent it again. The seal is right, but the number was used before, so the tracker refuses it.",
+    attention: false,
+  };
+}
+
 /** What matters most at this moment. */
 export function message(state: Snapshot): Message {
-  return trouble(state) ?? guiding(state) ?? following(state);
+  return trouble(state) ?? repeated(state) ?? guiding(state) ?? following(state);
 }
 
 function following(state: Snapshot): Message {

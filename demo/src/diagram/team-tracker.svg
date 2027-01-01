@@ -93,6 +93,6 @@
 <rect class="shape" x="1137" y="190" width="30" height="56" rx="10"/>
 <path class="line" d="M1146 246l-6 48M1158 246l8 48"/>
 <text x="1122" y="330" text-anchor="middle">Teammates</text>
-<text class="small" x="1122" y="349" text-anchor="middle">positions by radio</text>
+<text class="small" data-live="team" x="1122" y="349" text-anchor="middle">positions by radio</text>
 </g>
 </svg>

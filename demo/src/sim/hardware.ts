@@ -1,4 +1,6 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { cryptoFor } from "./crypto.ts";
+import { sosStates } from "../shared/teammate.ts";
+import type { Mate, TeamState } from "./team.ts";
 import {
   type Acceleration,
   type Guidance,
@@ -30,6 +32,22 @@ interface HardwareExports {
   create: (sectors: number, seed: number) => void;
   transfer_address: () => number;
   flash_size: () => number;
+  create_team: (size: number, seed: number) => number;
+  tick: () => void;
+  radio_send: (size: number) => void;
+  radio_receive: () => number;
+  block_radio: (blocked: number) => void;
+  repeat_message: () => number;
+  airtime_used: () => number;
+  press_sos: (down: number) => void;
+  sos_down: () => number;
+  call_of: (number: number, calling: number) => void;
+  micros: () => number;
+  pulse_second: () => number;
+  pulse_at: () => number;
+  team_flash_read: (offset: number, size: number) => number;
+  team_flash_write: (offset: number, size: number) => number;
+  team_flash_erase: (offset: number) => number;
   flash_read: (offset: number, size: number) => number;
   flash_write: (offset: number, size: number) => number;
   flash_erase: (offset: number) => number;
@@ -93,6 +111,21 @@ interface DeviceExports {
   line_longitude: () => number;
   line_east: (point: number) => number;
   line_north: (point: number) => number;
+  team_poll: () => void;
+  team_count: () => number;
+  team_sos: () => number;
+  team_confirmed_by: () => number;
+  team_sent: () => number;
+  team_saved: () => number;
+  team_repeated: () => number;
+  team_read: (number: number) => number;
+  row_name: () => number;
+  row_latitude: () => number;
+  row_longitude: () => number;
+  row_age: () => number;
+  row_distance: () => number;
+  row_direction: () => number;
+  row_sos: () => number;
   has_position: () => number;
   latitude: () => number;
   longitude: () => number;
@@ -114,7 +147,7 @@ export interface Modules {
 function systemCalls(module: WebAssembly.Module): WebAssembly.Imports {
   const calls: Record<string, WebAssembly.ModuleImports> = {};
   for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) {
-    if (from === "board" || kind !== "function") continue;
+    if (from === "board" || from === "crypto" || kind !== "function") continue;
     (calls[from] ??= {})[name] = () => {
       throw new Error(`The simulation stopped in ${name}`);
     };
@@ -131,7 +164,10 @@ export class Hardware {
   lastFix: Point;
 
   constructor(modules: Modules, sectors: number, seed: number) {
-    const instance = new WebAssembly.Instance(modules.hardware, systemCalls(modules.hardware));
+    const instance = new WebAssembly.Instance(modules.hardware, {
+      ...systemCalls(modules.hardware),
+      crypto: cryptoFor(() => this.#exports.memory),
+    });
     this.#exports = instance.exports as unknown as HardwareExports;
     this.#exports[INITIALIZE]?.();
     this.#exports.create(sectors + KEPT_SECTORS, seed);
@@ -148,6 +184,33 @@ export class Hardware {
   advanceSecond(): void {
     this.#exports.advance_second();
     this.lastFix = undefined;
+  }
+  /** A twentieth of a second for the radio and the teammates. */
+  tick(): void {
+    this.#exports.tick();
+  }
+  /** The teammates get the same message as the device of the visitor. */
+  createTeam(setup: Uint8Array, seed: number): void {
+    const { memory, transfer_address: address, create_team: create } = this.#exports;
+    new Uint8Array(memory.buffer, address(), setup.length).set(setup);
+    if (!create(setup.length, seed)) throw new Error("A teammate did not accept the setup");
+  }
+  blockRadio(blocked: boolean): void {
+    this.#exports.block_radio(Number(blocked));
+  }
+  /** Someone sends an old message of a teammate again. Returns false if there is none yet. */
+  repeatMessage(): boolean {
+    return this.#exports.repeat_message() !== 0;
+  }
+  /** Seconds that the radio of the visitor was sending in the last hour. */
+  get airtimeUsed(): number {
+    return this.#exports.airtime_used();
+  }
+  pressSos(down: boolean): void {
+    this.#exports.press_sos(Number(down));
+  }
+  setCalling(teammate: number, calling: boolean): void {
+    this.#exports.call_of(teammate, Number(calling));
   }
   setStanding(standing: boolean): void {
     this.#exports.set_standing(Number(standing));
@@ -230,9 +293,31 @@ export class Hardware {
         return orPowerCut(chip.flash_write(offset, size));
       },
       flash_erase: (offset: number) => orPowerCut(chip.flash_erase(offset)),
-      sha256: (address: number, size: number, out: number) => {
-        inDevice(out, 32).set(sha256(inDevice(address, size)));
-        return 1;
+      team_flash_read: (offset: number, address: number, size: number) => {
+        const result = chip.team_flash_read(offset, size);
+        if (result) inDevice(address, size).set(transfer(size));
+        return result;
+      },
+      team_flash_write: (offset: number, address: number, size: number) => {
+        transfer(size).set(inDevice(address, size));
+        return chip.team_flash_write(offset, size);
+      },
+      team_flash_erase: chip.team_flash_erase,
+      radio_send: (address: number, size: number) => {
+        transfer(size).set(inDevice(address, size));
+        chip.radio_send(size);
+      },
+      radio_receive: (address: number) => {
+        const size = chip.radio_receive();
+        inDevice(address, size).set(transfer(size));
+        return size;
+      },
+      sos_down: chip.sos_down,
+      micros: chip.micros,
+      pulse_read: (at: number) => {
+        const second = chip.pulse_second();
+        if (second) new DataView(deviceMemory().buffer).setFloat64(at, chip.pulse_at(), true);
+        return second;
       },
       gps_read: (latitude: number, longitude: number) => {
         const satellites = chip.gps_read();
@@ -309,6 +394,7 @@ export class Device {
     };
     const instance = new WebAssembly.Instance(modules.device, {
       ...systemCalls(modules.device),
+      crypto: cryptoFor(() => this.#exports.memory),
       board,
     });
     this.#exports = instance.exports as unknown as DeviceExports;
@@ -323,6 +409,50 @@ export class Device {
   /** Reads the sensors, and stores the track once there are ten seconds of it. */
   second(): void {
     this.#check(this.#exports.second());
+  }
+
+  /** Call 20 times a second. Sends and receives. */
+  pollRadio(): void {
+    this.#exports.team_poll();
+  }
+  get team(): TeamState {
+    const device = this.#exports;
+    const mates: Mate[] = [];
+    for (let number = 2; number <= device.team_count(); number++)
+      mates.push(this.#mate(number));
+    const confirmedBy = device.team_confirmed_by();
+    return {
+      mates,
+      sos: sosStates[device.team_sos()] ?? "none",
+      confirmedBy: mates.find(({ number }) => number === confirmedBy)?.name,
+      sent: device.team_sent(),
+      repeated: device.team_repeated(),
+      saved: device.team_saved(),
+    };
+  }
+  /** One line of the list of teammates. */
+  #mate(number: number): Mate {
+    const device = this.#exports;
+    const flags = device.team_read(number);
+    return {
+      number,
+      name: this.#text(device.row_name()),
+      wasHeard: (flags & 1) !== 0,
+      hasPlace: (flags & 2) !== 0,
+      place:
+        flags & 2
+          ? this.#hardware.toPlace(device.row_latitude(), device.row_longitude())
+          : undefined,
+      age: device.row_age(),
+      distance: flags & 4 ? device.row_distance() : undefined,
+      direction: device.row_direction(),
+      sos: sosStates[device.row_sos()] ?? "none",
+    };
+  }
+  /** A C++ text, which ends at a zero. */
+  #text(address: number): string {
+    const bytes = new Uint8Array(this.#exports.memory.buffer, address);
+    return new TextDecoder().decode(bytes.slice(0, bytes.indexOf(0)));
   }
 
   /** What was stored since the last call, read back from the flash. The first time all of it. */

@@ -1,5 +1,6 @@
 import { TryPanel } from "@vmigerjo/ui-kit/demo";
 import type { ComponentChildren } from "preact";
+import { needsHelp } from "../shared/teammate.ts";
 import type { Snapshot, Walk } from "../sim/walk.ts";
 import { message } from "./status.ts";
 import type { WalkControl } from "./use-walk.ts";
@@ -8,6 +9,10 @@ export type ThingName =
   | "power"
   | "gps"
   | "jump"
+  | "sos"
+  | "mate-sos"
+  | "radio"
+  | "repeat"
   | "stand"
   | "wrong-turn"
   | "back"
@@ -48,6 +53,32 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
     text: "Crosses far from the path are positions that the tracker refuses.",
     on: jumping,
     run: (walk) => walk.jumpGps(),
+  }),
+  sos: ({ team, powered }) => ({
+    label: needsHelp(team) ? "End the call for help" : "Call for help",
+    text: "Holds the SOS button for 3 seconds. A teammate's tracker has to confirm.",
+    on: needsHelp(team),
+    disabled: !powered,
+    run: (walk) => walk.holdSos(),
+  }),
+  "mate-sos": ({ mateCalls }) => ({
+    label: mateCalls ? "End Bram's call" : "Let Bram call for help",
+    text: "Shows when it is the turn of Bram's tracker, usually within ten seconds.",
+    on: mateCalls,
+    run: (walk) => walk.setMateCalls(!mateCalls),
+  }),
+  radio: ({ radioBlocked }) => ({
+    label: radioBlocked ? "Bring the radio back" : "Block the radio",
+    text: "The others stay where they were last heard, and their positions get older.",
+    on: radioBlocked,
+    run: (walk) => walk.setRadioBlocked(!radioBlocked),
+  }),
+  repeat: ({ repeating, radioBlocked, powered }) => ({
+    label: "Repeat an old message",
+    text: "Someone recorded a message of Anna. The count of refused messages goes up.",
+    on: repeating,
+    disabled: repeating || radioBlocked || !powered,
+    run: (walk) => walk.repeatMessage(),
   }),
   stand: ({ standing }) => ({
     label: standing ? "Walk on" : "Stand still",

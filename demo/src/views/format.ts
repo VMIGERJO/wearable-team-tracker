@@ -14,12 +14,6 @@ export const metres = (n: number | undefined): string =>
 export const pointsIn = ({ parts }: Snapshot): number =>
   parts.reduce((sum, part) => sum + part.points.length, 0);
 
-/** A distance as someone would say it: "35 m", "640 m" or "1.2 km". */
-export function walking(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)} km`;
-  return `${Math.round(n / (n < 100 ? 5 : 10)) * (n < 100 ? 5 : 10)} m`;
-}
-
 /** The turn codes of the routes app. */
 const turns: Record<number, string> = {
   2: "slight right",
@@ -31,7 +25,3 @@ const turns: Record<number, string> = {
   8: "slight left",
 };
 export const turnName = (code: number): string => turns[code] ?? "finish";
-
-/** The nearest of the eight winds, such as "NE". */
-export const wind = (degrees: number): string =>
-  ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(degrees / 45) % 8] ?? "N";

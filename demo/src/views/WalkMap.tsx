@@ -1,6 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useMemo } from "preact/hooks";
 import { type Place, SECONDS_PER_POINT, type TrackPart } from "../sim/types.ts";
+import { needsHelp } from "../shared/teammate.ts";
+import type { Mate } from "../sim/team.ts";
 import type { GpsFix, Snapshot, World } from "../sim/walk.ts";
 import { timeOfDay } from "./format.ts";
 
@@ -82,6 +84,29 @@ function Walker({ state, scale }: { state: Snapshot; scale: number }): Component
   );
 }
 
+/** Where the others were last heard. A square, because the walker is round. */
+function Mates({ mates }: { mates: readonly Mate[] }): ComponentChildren {
+  return (
+    <>
+      {mates.map(({ number, name, place, sos }) =>
+        place ? (
+          <g
+            key={number}
+            className={needsHelp({ sos }) ? "mate calls" : "mate"}
+            transform={`translate(${at(place)})`}
+          >
+            {needsHelp({ sos }) && <circle r="26" />}
+            <path d="M-8 -8h16v16h-16z" />
+            <text y="-20" text-anchor="middle">
+              {name}
+            </text>
+          </g>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 function Legend({ close, state }: { close: boolean; state: Snapshot }): ComponentChildren {
   const { line: followed, mode, saved } = state;
   return (
@@ -94,8 +119,23 @@ function Legend({ close, state }: { close: boolean; state: Snapshot }): Componen
         <li className="followed">{mode === "route" ? "Route" : "Way back"}</li>
       )}
       {saved.length > 0 && <li className="flag">Saved place</li>}
+      {!close && state.team.mates.length > 0 && <li className="mate">Teammate, last heard</li>}
       {close && <li className="waiting">Only in memory</li>}
     </ul>
+  );
+}
+
+function MapText({ world }: { world: World }): ComponentChildren {
+  return (
+    <g className="map-text">
+      <text x={world.woods[0]?.middle.east} y={HEIGHT - 290} text-anchor="middle">
+        trees
+      </text>
+      <path className="scale" d="M40 575v12h100v-12" />
+      <text x="150" y="589">
+        100 m
+      </text>
+    </g>
   );
 }
 
@@ -145,18 +185,9 @@ export function WalkMap(props: {
           />
         )}
         <path className="flag" d={saved.map(({ place }) => flag(place)).join("")} />
+        <Mates mates={close ? [] : state.team.mates} />
         <Walker state={state} scale={scale} />
-        {!close && (
-          <g className="map-text">
-            <text x={world.woods[0]?.middle.east} y={HEIGHT - 290} text-anchor="middle">
-              trees
-            </text>
-            <path className="scale" d="M40 575v12h100v-12" />
-            <text x="150" y="589">
-              100 m
-            </text>
-          </g>
-        )}
+        {!close && <MapText world={world} />}
       </svg>
       <Legend close={close} state={state} />
     </section>

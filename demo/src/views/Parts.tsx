@@ -36,7 +36,22 @@ const parts: DemoPart[] = [
     text: "This page plays its part, with a route file that the app made",
     kind: "stand-in",
   },
-  { name: "Teammates", text: "Positions and a call for help by radio", kind: "planned" },
+  {
+    name: "Team positions",
+    text: "Takes turns on the radio, encrypts, and keeps to the limit on radio time",
+    kind: "real",
+  },
+  {
+    name: "Call for help",
+    text: "Repeats until the tracker of a teammate confirms",
+    kind: "real",
+  },
+  {
+    name: "Teammates",
+    text: "Seven invented walkers, whose trackers run the same code",
+    kind: "stand-in",
+  },
+  { name: "Radio", text: "Reaches 3 km, and loses messages that collide", kind: "stand-in" },
   {
     name: "Position without GPS",
     text: "From steps and compass, with a circle that shows the doubt",

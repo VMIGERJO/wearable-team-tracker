@@ -4,10 +4,11 @@ import { useEffect, useRef } from "preact/hooks";
 import wide from "../diagram/team-tracker.svg?raw";
 import phone from "../diagram/team-tracker-phone.svg?raw";
 import type { Snapshot } from "../sim/walk.ts";
+import { needsHelp } from "../shared/teammate.ts";
 import { liveTexts } from "./live-texts.ts";
 import { message } from "./status.ts";
 import type { WalkControl } from "./use-walk.ts";
-import { areas, order, type Part, partNames, phoneAreas, planned, type View } from "./views.ts";
+import { areas, order, type Part, partNames, phoneAreas, type View } from "./views.ts";
 
 const label = "The system. Select a part to open it.";
 const withButtons = (svg: string, places: Record<Part, string>): string => {
@@ -15,12 +16,7 @@ const withButtons = (svg: string, places: Record<Part, string>): string => {
     (part) =>
       `<path class="hit" data-open="${part}" d="${places[part]}" tabindex="0" role="button" aria-label="${partNames[part]}"/>`,
   );
-  return planned
-    .reduce(
-      (text, name) =>
-        text.replace(`data-part="${name}"`, `data-part="${name}" class="is-planned"`),
-      svg,
-    )
+  return svg
     .replace("<svg ", `<svg role="group" aria-label="${label}" `)
     .replace("</svg>", `${buttons.join("")}</svg>`);
 };
@@ -32,6 +28,12 @@ const drawings = {
 const gpsState = ({ powered, gpsBlocked, jumping }: Snapshot): "ok" | "none" | "jump" => {
   if (gpsBlocked || !powered) return "none";
   return jumping ? "jump" : "ok";
+};
+
+const radioState = ({ powered, radioBlocked, team }: Snapshot): "ok" | "none" | "sos" => {
+  if (!powered) return "none";
+  if (needsHelp(team) || team.mates.some(needsHelp)) return "sos";
+  return radioBlocked ? "none" : "ok";
 };
 
 const partOf = (target: EventTarget | null): Part | undefined =>
@@ -130,6 +132,7 @@ export function Stage(props: {
         className="strip"
         data-power={state.powered ? "on" : "off"}
         data-gps={gpsState(state)}
+        data-radio={radioState(state)}
         data-route={state.guidance?.isOff ? "off" : "on"}
         data-walker={state.standing ? "standing" : "walking"}
         dangerouslySetInnerHTML={drawings}

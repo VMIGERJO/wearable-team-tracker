@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { boards } from "../src/views/boards.ts";
-import { areas, order, partNames, phoneAreas, planned, viewOf } from "../src/views/views.ts";
+import { areas, order, partNames, phoneAreas, viewOf } from "../src/views/views.ts";
 import { trackLines } from "../src/views/WalkMap.tsx";
 import type { TrackPart } from "../src/sim/types.ts";
 
@@ -26,7 +26,6 @@ test("DEMO-08: every part has an area, and its name is in both drawings", () => 
     expect(wide).toContain(`>${partNames[part]}<`);
     expect(phone).toContain(`>${partNames[part]}<`);
   }
-  for (const name of planned) expect(wide).toContain(`data-part="${name}"`);
 });
 
 test("DEMO-10: both drawings have the same parts and live texts", () => {

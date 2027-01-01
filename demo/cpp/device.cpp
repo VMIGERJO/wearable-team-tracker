@@ -8,9 +8,11 @@
 #include <optional>
 
 #include "board.hpp"
+#include "crypto.hpp"
 #include "team_tracker/exchange.hpp"
 #include "team_tracker/guide.hpp"
 #include "team_tracker/parts.hpp"
+#include "team_tracker/team.hpp"
 #include "team_tracker/tracker.hpp"
 
 using namespace team_tracker;
@@ -25,7 +27,20 @@ FROM_BOARD(flash_write)
 bool flash_write(std::uint32_t offset, const std::uint8_t* data, std::uint32_t size);
 FROM_BOARD(flash_erase) bool flash_erase(std::uint32_t offset);
 FROM_BOARD(usb_send) void usb_send(const std::uint8_t* data, std::uint32_t size);
-FROM_BOARD(sha256) bool sha256(const std::uint8_t* data, std::uint32_t size, std::uint8_t* out);
+// A flash of its own, so that the demo cuts the power while the track is being written.
+FROM_BOARD(team_flash_read)
+bool team_flash_read(std::uint32_t offset, std::uint8_t* data, std::uint32_t size);
+FROM_BOARD(team_flash_write)
+bool team_flash_write(std::uint32_t offset, const std::uint8_t* data, std::uint32_t size);
+FROM_BOARD(team_flash_erase) bool team_flash_erase(std::uint32_t offset);
+FROM_BOARD(radio_send) void radio_send(const std::uint8_t* data, std::uint32_t size);
+// Returns the size of a message that arrived, or 0.
+FROM_BOARD(radio_receive) std::uint32_t radio_receive(std::uint8_t* data);
+FROM_BOARD(sos_down) bool sos_down();
+// Microseconds since power-on.
+FROM_BOARD(micros) double micros();
+// The moment of the last whole second of GPS time. Returns that second, or 0 without GPS.
+FROM_BOARD(pulse_read) std::uint32_t pulse_read(double* at);
 // Returns the number of satellites, or 0 without a position.
 FROM_BOARD(gps_read) std::uint32_t gps_read(std::int32_t* latitude, std::int32_t* longitude);
 FROM_BOARD(motion_read) std::uint32_t motion_read(Acceleration* samples, std::uint32_t max);
@@ -124,6 +139,55 @@ public:
     }
 };
 
+// Two sectors of the flash for the team.
+class TeamFlash : public device_kit::FlashDevice {
+public:
+    explicit TeamFlash(std::uint32_t part) : start_(part * Size()) {}
+    std::size_t Size() const override { return 2 * device_kit::kSectorSize; }
+    bool Read(std::size_t offset, std::uint8_t* data, std::size_t size) override {
+        return team_flash_read(start_ + offset, data, size);
+    }
+    bool Write(std::size_t offset, const std::uint8_t* data, std::size_t size) override {
+        return team_flash_write(start_ + offset, data, size);
+    }
+    bool EraseSector(std::size_t offset) override { return team_flash_erase(start_ + offset); }
+
+private:
+    std::uint32_t start_;
+};
+
+class LoraRadio : public device_kit::Radio {
+public:
+    bool Send(const device_kit::Message& message) override {
+        radio_send(message.bytes.data(), message.size);
+        return true;
+    }
+    bool Receive(device_kit::Message& message, std::uint32_t) override {
+        message.size = radio_receive(message.bytes.data());
+        return message.size > 0;
+    }
+};
+
+class SosDown : public Buttons {
+public:
+    bool IsDown(Button button) override { return button == Button::kSos && sos_down(); }
+};
+
+class MicroClock : public device_kit::Clock {
+public:
+    std::uint64_t NowMicros() override { return static_cast<std::uint64_t>(micros()); }
+};
+
+class GpsPulse : public SecondPulse {
+public:
+    bool Read(Pulse& pulse) override {
+        double at = 0;
+        pulse.unix_seconds = pulse_read(&at);
+        pulse.at = static_cast<std::uint64_t>(at);
+        return pulse.unix_seconds != 0;
+    }
+};
+
 class ChipClock : public Clock {
 public:
     std::uint32_t Uptime() override { return uptime(); }
@@ -132,10 +196,6 @@ public:
         return seconds != 0;
     }
 };
-
-bool Hash(const std::uint8_t* data, std::size_t size, device_kit::Digest& out) {
-    return sha256(data, size, out.data());
-}
 
 Flash flash;
 Flash number_flash;
@@ -151,6 +211,15 @@ Guide guide;
 Guidance shown;
 SafeStore routes(route_flash);
 std::optional<Exchange> exchange;
+TeamFlash key_flash(0);
+TeamFlash memory_flash(1);
+TeamFlash setup_flash(2);
+LoraRadio radio;
+SosDown buttons;
+MicroClock micro_clock;
+GpsPulse pulse;
+std::optional<Team> team;
+TeamRow row;
 
 void Report(const TrackPart& part, std::uint32_t slot) {
     on_part(slot, part.time, part.clock_was_set, part.count, part.steps,
@@ -178,13 +247,19 @@ TO_PAGE(boot) int boot() {
     tracker.emplace(devices, Hash, kDeviceId);
     const RecordStatus status = tracker->Boot();
     cursor = tracker->Recorder().Log().Begin();
-    exchange.emplace(usb, *tracker, guide, routes, kDeviceId);
+    TeamDevices for_team{micro_clock, radio, key_flash, memory_flash, setup_flash};
+    for_team.pulse = board::kParts.gps ? &pulse : nullptr;
+    for_team.buttons = board::kParts.sos_button ? &buttons : nullptr;
+    team.emplace(for_team, Hash, kCipher, kDeviceId);
+    const bool has_team_memory = team->Boot();
+    exchange.emplace(usb, *tracker, guide, routes, kDeviceId, &*team);
     exchange->Boot();
-    return static_cast<int>(status);
+    return status != RecordStatus::kOk ? static_cast<int>(status) : has_team_memory ? 0 : 99;
 }
 TO_PAGE(second) int second() {
     const RecordStatus status = tracker->Second();
     guide.Update(tracker->Here(), chip_clock.Uptime());
+    team->Here(tracker->Here(), tracker->Steps());
     exchange->Poll(chip_clock.Uptime());
     return static_cast<int>(status);
 }
@@ -260,6 +335,31 @@ TO_PAGE(line_longitude) std::int32_t line_longitude() {
 }
 TO_PAGE(line_east) float line_east(std::uint32_t i) { return guide.Followed().line.Point(i).east; }
 TO_PAGE(line_north) float line_north(std::uint32_t i) { return guide.Followed().line.Point(i).north; }
+
+// Call this 20 times a second.
+TO_PAGE(team_poll) void team_poll() { team->Poll(); }
+TO_PAGE(team_count) std::uint32_t team_count() { return team->Count(); }
+TO_PAGE(team_sos) std::uint32_t team_sos() { return static_cast<std::uint32_t>(team->Sos()); }
+TO_PAGE(team_confirmed_by) std::uint32_t team_confirmed_by() { return team->ConfirmedBy(); }
+TO_PAGE(team_sent) std::uint32_t team_sent() { return team->Sent(); }
+// How many messages fit in the airtime that is saved up.
+TO_PAGE(team_saved) std::uint32_t team_saved() { return team->SavedAirtime() / team->Airtime(); }
+TO_PAGE(team_repeated) std::uint32_t team_repeated() {
+    return team->Refused(TeamSeal::Result::kRepeated);
+}
+// Call this before the functions below it. Returns 1 when it was heard, and 2 more when it has a
+// position, and 4 more when the distance is known.
+TO_PAGE(team_read) std::uint32_t team_read(std::uint32_t number) {
+    row = team->Row(static_cast<std::uint8_t>(number));
+    return (row.was_heard ? 1U : 0U) | (row.has_position ? 2U : 0U) | (row.has_distance ? 4U : 0U);
+}
+TO_PAGE(row_name) const char* row_name() { return row.name; }
+TO_PAGE(row_latitude) std::int32_t row_latitude() { return row.position.latitude; }
+TO_PAGE(row_longitude) std::int32_t row_longitude() { return row.position.longitude; }
+TO_PAGE(row_age) std::uint32_t row_age() { return row.age; }
+TO_PAGE(row_distance) float row_distance() { return row.distance; }
+TO_PAGE(row_direction) float row_direction() { return row.direction; }
+TO_PAGE(row_sos) std::uint32_t row_sos() { return static_cast<std::uint32_t>(row.sos); }
 
 TO_PAGE(has_position) int has_position() { return tracker->Here().has_position; }
 TO_PAGE(latitude) std::int32_t latitude() { return tracker->Here().position.latitude; }

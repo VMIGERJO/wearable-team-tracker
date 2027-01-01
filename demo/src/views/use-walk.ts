@@ -6,7 +6,7 @@ import { isComingBack } from "./status.ts";
 /** Twenty times as fast as a real walk. */
 const TICK_MS = 100;
 const SECONDS_PER_TICK = 2;
-/** Coming back to the route takes half a minute, too short to see at full speed. */
+/** Coming back to the route, or waiting for a confirmation, is too short to see at full speed. */
 const SLOW_TICK_MS = 200;
 /** Start with some track, so the map is not empty. */
 const HEAD_START_SECONDS = 300;
@@ -31,7 +31,8 @@ export function useWalk(modules: Modules): WalkControl {
   const [state, setState] = useState(walk.snapshot);
   const [running, setRunning] = useState(true);
   const ticking = running && !state.full;
-  const slow = isComingBack(state);
+  const isCalling = state.team.sos === "calling" && !state.radioBlocked;
+  const slow = isComingBack(state) || isCalling;
 
   useEffect(() => {
     if (!ticking) return;

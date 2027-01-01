@@ -8,7 +8,7 @@ import { Guide } from "./Guide.tsx";
 import { HundredCuts } from "./HundredCuts.tsx";
 import { Layout, Memory } from "./Memory.tsx";
 import { Motion } from "./Motion.tsx";
-import { Planned } from "./Planned.tsx";
+import { Team, TeamMessage } from "./Team.tsx";
 import { Try } from "./Try.tsx";
 import type { WalkControl } from "./use-walk.ts";
 import type { Part } from "./views.ts";
@@ -78,13 +78,16 @@ export function Details({
       );
     case "team":
       return (
-        <Planned title="Where the others are">
-          <p>
-            Trackers will send each other their position in short encrypted radio messages,
-            without a phone network. Holding a button for three seconds will ask the others for
-            help. This is milestone 4.
-          </p>
-        </Planned>
+        <>
+          <div className="beside">
+            <Try control={control} things={["sos", "mate-sos", "radio", "repeat"]} />
+            <WalkMap state={state} world={world} />
+          </div>
+          <Team state={state} />
+          <Folded title="What is in a message">
+            <TeamMessage />
+          </Folded>
+        </>
       );
   }
 }

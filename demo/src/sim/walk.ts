@@ -2,6 +2,7 @@ import route from "../../../simulation/routes/loop.json?raw";
 import { checkRestart, type RestartCheck } from "./check.ts";
 import { Computer, type CopiedWalk } from "./computer.ts";
 import { Device, Hardware, type Modules, PowerCut } from "./hardware.ts";
+import { CALLER, memberNames, type TeamState } from "./team.ts";
 import {
   type Acceleration,
   type Guidance,
@@ -22,6 +23,11 @@ const JUMP_SECONDS = 12;
 const FIXES_SHOWN = 60;
 /** Seconds of GPS error to draw. */
 const ERRORS_SHOWN = 600;
+/** The wearer holds the SOS button a bit longer than the 3 seconds that it takes. */
+const HOLD_SECONDS = 4;
+/** The page tells about a repeated message for this long. */
+const REPEAT_SHOWN = 90;
+const TICKS_PER_SECOND = 20;
 const WRONG_TURN_DEGREES = 80;
 /** Close enough to the route to walk on without help. */
 const BACK_ON_ROUTE_METRES = 8;
@@ -64,6 +70,14 @@ export interface Snapshot {
   /** False between two walks, after one was ended over USB. */
   recording: boolean;
   usb: Usb;
+  team: TeamState;
+  radioBlocked: boolean;
+  /** Seconds that the radio was sending in the last hour. */
+  airtimeUsed: number;
+  /** A teammate asks for help. */
+  mateCalls: boolean;
+  /** Someone sent an old message again, a moment ago. */
+  repeating: boolean;
   gpsBlocked: boolean;
   jumping: boolean;
   standing: boolean;
@@ -116,6 +130,14 @@ const nothingKnown = {
   fixes: [],
   errors: [],
   waiting: [],
+  team: {
+    mates: [],
+    sos: "none",
+    confirmedBy: undefined,
+    sent: 0,
+    repeated: 0,
+    saved: 0,
+  },
   mode: "none",
   guidance: undefined,
   line: [],
@@ -136,6 +158,8 @@ export class Walk {
   #poweredOnAt = 0;
   #stepsAtPowerOn = 0;
   #jumpUntil = 0;
+  #releaseAt = 0;
+  #repeatedAt = -Infinity;
   #finishedAt: number | undefined;
   #cutAt: { unix: number; uptime: number } | undefined;
   #state: Snapshot;
@@ -149,6 +173,9 @@ export class Walk {
     this.#computer.plugIn((bytes) => device.overUsb(bytes));
     this.#computer.sendRoute(route);
     this.#routeBytes = this.#computer.routeBytes;
+    const key = Uint8Array.from({ length: 32 }, () => this.#pick(256));
+    const setup = this.#computer.setUpTeam(1, key, memberNames);
+    this.#hardware.createTeam(setup, this.#pick(2 ** 31));
     this.#computer.pull();
     const { capacity, free } = device.memory;
     this.#state = {
@@ -158,6 +185,10 @@ export class Walk {
       seconds: 0,
       powered: true,
       full: false,
+      radioBlocked: false,
+      airtimeUsed: 0,
+      mateCalls: false,
+      repeating: false,
       gpsBlocked: false,
       jumping: false,
       standing: false,
@@ -199,8 +230,20 @@ export class Walk {
   second(): void {
     this.#hardware.advanceSecond();
     const seconds = this.#state.seconds + 1;
+    if (seconds > this.#releaseAt) this.#hardware.pressSos(false);
+    for (let i = 0; i < TICKS_PER_SECOND; i++) {
+      this.#hardware.tick();
+      this.#device?.pollRadio();
+    }
     const jumping = seconds < this.#jumpUntil && !this.#state.gpsBlocked;
-    this.#state = { ...this.#state, seconds, jumping, real: this.#real() };
+    this.#state = {
+      ...this.#state,
+      seconds,
+      jumping,
+      real: this.#real(),
+      airtimeUsed: this.#hardware.airtimeUsed,
+      repeating: seconds - this.#repeatedAt < REPEAT_SHOWN,
+    };
     if (this.#device && !this.#state.full) this.#useDevice(this.#device);
     if (this.#computer.isConnected) {
       this.#computer.second();
@@ -284,6 +327,7 @@ export class Walk {
         : this.#state.fixes.slice(1),
       errors: [...this.#state.errors, here && metresBetween(here, place)].slice(-ERRORS_SHOWN),
       guidance: device.guidance,
+      team: device.team,
       ...this.#stored(device),
       full: memory.free === 0,
       recording: device.isRecording,
@@ -352,6 +396,7 @@ export class Walk {
   }
 
   #powerOff(): void {
+    this.#hardware.pressSos(false);
     this.#device = undefined;
     this.#computer.pull();
     this.#cutAt = {
@@ -406,6 +451,25 @@ export class Walk {
   setGpsBlocked(gpsBlocked: boolean): void {
     this.#hardware.blockGps(gpsBlocked);
     this.#state = { ...this.#state, gpsBlocked };
+  }
+
+  setRadioBlocked(radioBlocked: boolean): void {
+    this.#hardware.blockRadio(radioBlocked);
+    this.#state = { ...this.#state, radioBlocked };
+  }
+  /** Calls for help, or ends the call. */
+  holdSos(): void {
+    if (!this.#device) return;
+    this.#hardware.pressSos(true);
+    this.#releaseAt = this.#state.seconds + HOLD_SECONDS;
+  }
+  setMateCalls(mateCalls: boolean): void {
+    this.#hardware.setCalling(CALLER, mateCalls);
+    this.#state = { ...this.#state, mateCalls };
+  }
+  /** Someone recorded a message of a teammate, and sends it again. */
+  repeatMessage(): void {
+    if (this.#hardware.repeatMessage()) this.#repeatedAt = this.#state.seconds;
   }
 
   setStanding(standing: boolean): void {
