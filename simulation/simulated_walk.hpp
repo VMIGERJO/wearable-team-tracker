@@ -66,6 +66,8 @@ public:
     void AdvanceSecond();
     void SetStanding(bool standing) { standing_ = standing; }
     void SetSpeed(double metres_per_second) { usual_speed_ = metres_per_second; }
+    // Puts the walker at another part of the path, before the walk begins.
+    void StartAt(double distance) { distance_ = distance; }
 
     // Leaves the path and walks straight on in this direction, in degrees from true north. Call it
     // again to turn.

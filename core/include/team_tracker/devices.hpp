@@ -62,6 +62,18 @@ public:
     virtual bool Now(std::uint32_t& seconds) = 0;
 };
 
+// The moment at which a second of world time began. GPS receivers give a pulse for this.
+struct Pulse {
+    std::uint64_t at = 0;  // microseconds since power-on, on the clock of device_kit::Clock
+    std::uint32_t unix_seconds = 0;
+};
+
+class SecondPulse : public Device {
+public:
+    // The newest pulse. Returns false when GPS has no time now.
+    virtual bool Read(Pulse& pulse) = 0;
+};
+
 class Screen : public Device {
 public:
     virtual int Width() const = 0;

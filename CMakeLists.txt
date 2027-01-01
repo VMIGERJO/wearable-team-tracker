@@ -24,8 +24,7 @@ set(INSTALL_GTEST OFF)
 FetchContent_MakeAvailable(googletest)
 
 # The storage, radio and encryption code that this project shares with others. demo/cpp/build.sh
-# has the same version. The encryption is not used yet.
-set(DEVICE_KIT_PSA OFF)
+# has the same version.
 FetchContent_Declare(device_kit
   URL https://github.com/VMIGERJO/device-kit/archive/45a96c7648900676676a0a248dac4c52c9fa19c6.tar.gz
   URL_HASH SHA256=1f295d1efb76f7cad4c934cf11c6471353b583cc4e05b44278689fac702fdd9d)
@@ -45,7 +44,13 @@ add_library(team_tracker_core STATIC
   core/src/route.cpp
   core/src/route_follower.cpp
   core/src/safe_store.cpp
+  core/src/slot_clock.cpp
+  core/src/sos_button.cpp
   core/src/step_counter.cpp
+  core/src/team.cpp
+  core/src/team_memory.cpp
+  core/src/team_message.cpp
+  core/src/team_setup.cpp
   core/src/track.cpp
   core/src/track_recorder.cpp
   core/src/tracker.cpp
@@ -55,9 +60,12 @@ target_link_libraries(team_tracker_core PUBLIC device_kit)
 # The logic can't use exceptions on the chip (TT-15).
 target_compile_options(team_tracker_core PRIVATE -fno-exceptions)
 
-add_library(team_tracker_simulation STATIC simulation/simulated_walk.cpp)
+add_library(team_tracker_simulation STATIC
+  simulation/simulated_net.cpp
+  simulation/simulated_team.cpp
+  simulation/simulated_walk.cpp)
 target_include_directories(team_tracker_simulation PUBLIC simulation)
-target_link_libraries(team_tracker_simulation PUBLIC team_tracker_core)
+target_link_libraries(team_tracker_simulation PUBLIC team_tracker_core device_kit_testing)
 
 # The same tests for every board. A new folder in boards/ is found by itself (TT-15).
 enable_testing()
@@ -80,7 +88,13 @@ foreach(BOARD_FILE ${BOARDS})
     tests/route_test.cpp
     tests/safe_store_test.cpp
     tests/simulated_walk_test.cpp
+    tests/slot_clock_test.cpp
+    tests/sos_button_test.cpp
     tests/step_counter_test.cpp
+    tests/team_memory_test.cpp
+    tests/team_message_test.cpp
+    tests/team_setup_test.cpp
+    tests/team_test.cpp
     tests/track_recorder_test.cpp
     tests/track_test.cpp
     tests/walk_test.cpp
@@ -89,7 +103,7 @@ foreach(BOARD_FILE ${BOARDS})
   target_compile_definitions(tests_${BOARD} PRIVATE
     SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}" BOARD_FOLDER="${BOARD}")
   target_link_libraries(tests_${BOARD} PRIVATE
-    team_tracker_simulation device_kit_testing GTest::gtest_main)
+    team_tracker_simulation device_kit_testing device_kit_psa GTest::gtest_main)
   gtest_discover_tests(tests_${BOARD} TEST_PREFIX "${BOARD}: ")
 endforeach()
 
