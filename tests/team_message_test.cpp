@@ -294,7 +294,6 @@ TEST_F(Sealed, TT07_APieceIsSealedLikeAPosition) {
     EXPECT_EQ(sealed.size, kPieceMessageSize);
     EXPECT_TRUE(TeamSeal::IsPiece(sealed));
     EXPECT_FALSE(TeamSeal::IsPiece(Seal()));
-    std::uint8_t from = 0;
     RoutePiece read;
     Message changed = sealed;
     changed.bytes[100] ^= 1U;
