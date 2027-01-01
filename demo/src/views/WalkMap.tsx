@@ -1,8 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useMemo } from "preact/hooks";
 import { type Place, SECONDS_PER_POINT, type TrackPart } from "../sim/types.ts";
-import { needsHelp } from "../shared/teammate.ts";
-import type { Mate } from "../sim/team.ts";
+import { Mark } from "../shared/Mark.tsx";
 import type { GpsFix, Snapshot, World } from "../sim/walk.ts";
 import { timeOfDay } from "./format.ts";
 
@@ -84,29 +83,6 @@ function Walker({ state, scale }: { state: Snapshot; scale: number }): Component
   );
 }
 
-/** Where the others were last heard. A square, because the walker is round. */
-function Mates({ mates }: { mates: readonly Mate[] }): ComponentChildren {
-  return (
-    <>
-      {mates.map(({ number, name, place, sos }) =>
-        place ? (
-          <g
-            key={number}
-            className={needsHelp({ sos }) ? "mate calls" : "mate"}
-            transform={`translate(${at(place)})`}
-          >
-            {needsHelp({ sos }) && <circle r="26" />}
-            <path d="M-8 -8h16v16h-16z" />
-            <text y="-20" text-anchor="middle">
-              {name}
-            </text>
-          </g>
-        ) : null,
-      )}
-    </>
-  );
-}
-
 function Legend({ close, state }: { close: boolean; state: Snapshot }): ComponentChildren {
   const { line: followed, mode, saved } = state;
   return (
@@ -185,7 +161,19 @@ export function WalkMap(props: {
           />
         )}
         <path className="flag" d={saved.map(({ place }) => flag(place)).join("")} />
-        <Mates mates={close ? [] : state.team.mates} />
+        {!close &&
+          state.team.mates.map(
+            ({ number, name, place, sos }) =>
+              place && (
+                <Mark
+                  key={number}
+                  x={place.east}
+                  y={HEIGHT - place.north}
+                  name={name}
+                  sos={sos}
+                />
+              ),
+          )}
         <Walker state={state} scale={scale} />
         {!close && <MapText world={world} />}
       </svg>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wearable team tracker: live demo</title>
+    <meta
+      name="description"
+      content="A small device that records a walk, shows the way along a route and back, and tells where the others in the team are. Its own code runs in your browser, on simulated hardware."
+    />
+    <meta property="og:title" content="Wearable team tracker: live demo" />
+    <meta
+      property="og:description"
+      content="A small device that records a walk, shows the way and tells where the team is, running in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href="https://teamtracker.jordivanmigerode.be/demo/" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <!-- Not a module: it applies a saved light or dark choice before the first paint. -->
+    <script src="/theme.js"></script>
+    <script type="module" src="/src/demo.tsx"></script>
+  </head>
+  <body>
+    <noscript>This demo runs the device code in your browser, so it needs JavaScript.</noscript>
+    <div id="app"></div>
+  </body>
+</html>

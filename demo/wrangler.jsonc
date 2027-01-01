@@ -1,10 +1,21 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "team-tracker-demo",
+  "main": "src/worker/map.ts",
   "compatibility_date": "2026-12-19",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "teamtracker.jordivanmigerode.be", "custom_domain": true }],
-  // Only files: the simulation runs in the visitor's browser.
-  "assets": { "directory": "dist", "not_found_handling": "404-page" },
+  // Files, except for the map. The app and the simulation run in the visitor's browser.
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/map/*"],
+  },
+  // The bucket belongs to the routes app. The worker only reads the map of the province from it.
+  "r2_buckets": [{ "binding": "AREAS", "bucket_name": "navigation-wearable-areas" }],
+  // Opening the map takes some tens of requests.
+  "ratelimits": [
+    { "name": "GUARD", "namespace_id": "4102", "simple": { "limit": 600, "period": 60 } },
+  ],
 }

@@ -102,26 +102,6 @@
   stroke: var(--panel);
   stroke-width: 2;
 }
-.walk-map .mate path {
-  fill: var(--panel);
-  stroke: var(--text);
-  stroke-width: 2.5;
-}
-.walk-map .mate text {
-  font-size: 20px;
-  fill: var(--text);
-  stroke: var(--inset);
-  stroke-width: 4px;
-  paint-order: stroke;
-}
-.walk-map .mate circle {
-  fill: none;
-  stroke: var(--danger);
-  stroke-width: 5;
-}
-.walk-map .mate.calls path {
-  fill: var(--danger);
-}
 .map-text text {
   font-size: 20px;
   fill: var(--muted);
@@ -195,12 +175,6 @@
   width: 0.85rem;
   height: 0.85rem;
   background: var(--text);
-}
-.legend .mate::before {
-  width: 0.7rem;
-  height: 0.7rem;
-  background: var(--panel);
-  border: 2px solid var(--text);
 }
 .legend .waiting::before {
   border: 2px solid var(--data);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pack, unpack } from "../src/sim/computer.ts";
+import { pack, unpack } from "../src/usb/frame.ts";
 import { Walk } from "../src/sim/walk.ts";
 import { modules, seeded } from "./modules.ts";
 
@@ -17,9 +17,9 @@ test("TT-13: a frame is the same as on the device", () => {
   expect([...pack([1, 7])]).toEqual([0, 7, 1, 7, 0x1d, 0xb6, 0xa6, 0xc6, 0]);
   for (const size of [1, 249, 250, 254, 255, 600]) {
     const message = Array.from({ length: size }, (_, i) => (i * 7) % 256);
-    expect([...(unpack(pack(message)) ?? [])]).toEqual(message);
+    expect([...(unpack(pack(message).slice(1, -1)) ?? [])]).toEqual(message);
   }
-  expect(unpack(Uint8Array.from([0, 7, 1, 8, 0x1d, 0xb6, 0xa6, 0xc6, 0]))).toBeUndefined();
+  expect(unpack(Uint8Array.from([7, 1, 8, 0x1d, 0xb6, 0xa6, 0xc6]))).toBeUndefined();
 });
 
 test("TT-13: the route comes over USB and is still there after a power cut", () => {

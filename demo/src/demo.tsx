@@ -27,10 +27,13 @@ function Page({ children }: { children: ComponentChildren }): ComponentChildren 
     <Frame
       name="Jordi Van Migerode"
       home={`${site}/`}
-      links={[{ href: `${site}/portfolio/`, label: "Portfolio" }]}
+      links={[
+        { href: "/", label: "Tracker app" },
+        { href: `${site}/portfolio/`, label: "Portfolio" },
+      ]}
       footer={
         <>
-          <span>A demonstration with an invented walk.</span>
+          <span>A demonstration with an invented team and walk.</span>
           <span>No cookies and no tracking.</span>
         </>
       }
