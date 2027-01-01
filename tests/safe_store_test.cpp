@@ -72,6 +72,22 @@ TEST(SafeStore, TT13_HoldsWhatItSaysAndNoMore) {
     EXPECT_EQ(store.Add(Random(11, 1).data(), 11), Status::kTooLong);
 }
 
+// The number of the older data now says that it is the newest. Its header no longer fits its checksum.
+TEST(SafeStore, TT13_ADamagedHeaderDoesNotBringTheOldDataBack) {
+    SimulatedFlash flash(4 * device_kit::kSectorSize, 1);
+    SafeStore store(flash);
+    ASSERT_EQ(store.Mount(), Status::kOk);
+    ASSERT_EQ(Put(store, Random(500, 1)), Status::kOk);
+    ASSERT_EQ(Put(store, Random(600, 2)), Status::kOk);
+    Bytes sector(device_kit::kSectorSize);
+    ASSERT_TRUE(flash.Read(0, sector.data(), sector.size()));
+    sector[4] = 200;
+    ASSERT_TRUE(flash.EraseSector(0));
+    ASSERT_TRUE(flash.Write(0, sector.data(), sector.size()));
+    ASSERT_EQ(store.Mount(), Status::kOk);
+    EXPECT_EQ(Get(store), Random(600, 2));
+}
+
 TEST(SafeStore, TT13_APowerCutLeavesTheOldOrTheNew) {
     const Bytes before = Random(3000, 1);
     const Bytes after = Random(5000, 2);

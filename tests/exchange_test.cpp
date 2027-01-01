@@ -23,6 +23,21 @@ namespace {
 
 constexpr Functions kFunctions = FunctionsOf(board::kParts);
 
+// What the routes app sends at most: 800 points and 400 turns with texts of 48 characters.
+std::string LongestRoute() {
+    std::string text = R"({"v":1,"id":"00000000-0000-4000-8000-000000000002","name":")" +
+                       std::string(40, 'x') + R"(","dist":99999,"err":30,"pts":[5150099,300173)";
+    for (int i = 1; i < 800; ++i) {
+        text += i % 2 == 0 ? ",1999,-1999" : ",-1999,-1999";
+    }
+    text += "],\"cues\":[[0,0,\"Start\"]";
+    for (int i = 1; i < 400; ++i) {
+        text += ",[" + std::to_string(i * 2 - 1) + ",3,\"" + std::string(48, 'y') + "\"]";
+    }
+    text += R"(,[799,10,"Finish"]],"rural":[1],"rev":1000000})";
+    return text;
+}
+
 class UsbExchange : public ::testing::Test {
 protected:
     static constexpr std::uint64_t kDevice = 0x7A000001;
@@ -197,19 +212,23 @@ TEST_F(UsbExchange, TT13_ARouteThatIsNoneLeavesTheOldOne) {
     EXPECT_FLOAT_EQ(guide->Followed().line.Length(), length);
 }
 
-// What the routes app sends a watch at most: 800 points and 400 turns with texts of 48 characters.
 TEST_F(UsbExchange, TT13_TheLongestRouteFits) {
-    std::string text = R"({"v":1,"id":"00000000-0000-4000-8000-000000000002","name":")" +
-                       std::string(40, 'x') + R"(","dist":99999,"err":30,"pts":[5150099,300173)";
-    for (int i = 1; i < 800; ++i) {
-        text += i % 2 == 0 ? ",1999,-1999" : ",-1999,-1999";
-    }
-    text += "],\"cues\":[[0,0,\"Start\"]";
-    for (int i = 1; i < 400; ++i) {
-        text += ",[" + std::to_string(i * 2 - 1) + ",3,\"" + std::string(48, 'y') + "\"]";
-    }
-    text += R"(,[799,10,"Finish"]],"rural":[1],"rev":1000000})";
+    const std::string text = LongestRoute();
     ASSERT_TRUE(computer.SendRoute(text)) << text.size();
+}
+
+TEST_F(UsbExchange, TT13_ALongRouteGoesOnWhereItWas) {
+    const std::string text = LongestRoute();
+    for (const std::size_t bytes : {3000U, 9999U, 20000U}) {
+        ASSERT_TRUE(computer.SendRoute(RouteFile("loop.json")));
+        cable.PullAfter(bytes);
+        ASSERT_FALSE(computer.SendRoute(text));
+        const std::size_t received = routes->Received();
+        ASSERT_GT(received, 1000U);
+        cable.PlugIn();
+        ASSERT_TRUE(computer.SendRoute(text));
+        EXPECT_EQ(computer.began_at, received);
+    }
 }
 
 TEST_F(UsbExchange, TT13_ListsTheWalksAndCopiesThem) {
@@ -311,14 +330,14 @@ TEST_F(UsbExchange, TT13_ReadsTheNewWalkAfterAnErase) {
     Bytes copied;
     ASSERT_TRUE(computer.CopyWalk(computer.Walks().at(0), next, copied));
     ASSERT_TRUE(Erase(1));
-    // Longer than the first one, and asked from behind the place where that one ended.
+    // Longer than the first one, and asked from the place where that one ended.
     ASSERT_NO_FATAL_FAILURE(Seconds(600));
     ASSERT_EQ(tracker->EndWalk(), RecordStatus::kOk);
     const Bytes stored = Stored(2);
-    const auto reply = computer.Ask(Ask::kSlots, 40, 42);
+    const auto reply = computer.Ask(Ask::kSlots, next, next + 2);
     ASSERT_TRUE(reply);
     EXPECT_EQ(Bytes(reply->begin() + 4, reply->end()),
-              Bytes(stored.begin() + 40 * 32, stored.begin() + 42 * 32));
+              Bytes(stored.begin() + next * 32, stored.begin() + (next + 2) * 32));
 }
 
 TEST_F(UsbExchange, TT13_ANewWalkStartsWhenTheCableIsOut) {
