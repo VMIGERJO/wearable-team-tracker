@@ -55,6 +55,8 @@ A walk can be erased only after it has ended, and only when the log is as the co
 
 Before erasing, the device stores the number of the last walk in two sectors of their own. Without that, a power cut halfway could leave a walk without its end, and the device would go on with it under a number that was copied already. At the next start it finishes the erase. The next walk gets the next number.
 
+A full log has no room for the mark that ends a walk. The walk then ends without one, so that it can still be erased.
+
 After a walk was ended over USB, a new one starts when no message has come for 60 seconds.
 
 ## Storing a walk once

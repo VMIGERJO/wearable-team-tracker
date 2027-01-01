@@ -12,6 +12,31 @@ const restarted = ({ lostSeconds, skippedHalf }: Restart): string =>
     skippedHalf ? " The part it was busy saving was only half there, so it got skipped." : ""
   }`;
 
+/** Between two walks. */
+function exchanging({ usb: { connected, copying, canErase } }: Snapshot): Message {
+  if (!connected) {
+    return {
+      title: "The cable is out",
+      text: `${copying ? "The copy goes on when it is back. " : ""}The tracker waits a minute and then starts to record a new walk.`,
+      attention: copying,
+    };
+  }
+  if (!copying && !canErase) {
+    return {
+      title: "The tracker is empty",
+      text: "It records nothing until the cable is out. The walk is still in the routes app.",
+      attention: false,
+    };
+  }
+  return {
+    title: copying ? "Copying the walk" : "The walk is copied",
+    text: canErase
+      ? "The tracker can be erased now. It records nothing until the cable is out."
+      : "The tracker records nothing until the cable is out.",
+    attention: false,
+  };
+}
+
 /** What goes wrong with the hardware, or was made to go wrong. */
 function trouble(state: Snapshot): Message | undefined {
   if (state.brokenEver > 0) {
@@ -32,10 +57,11 @@ function trouble(state: Snapshot): Message | undefined {
       attention: true,
     };
   }
+  if (!state.recording) return exchanging(state);
   if (state.full) {
     return {
       title: "The memory is full",
-      text: "The tracker keeps the oldest part of the walk and stores nothing new. The real memory is much larger than the one in this demo.",
+      text: "The tracker keeps the oldest part of the walk and stores nothing new. Copying the walk to the routes app and erasing it makes room. The real memory is much larger than the one in this demo.",
       attention: true,
     };
   }

@@ -22,7 +22,8 @@ RecordStatus Tracker::Second() {
     ReadSteps();
     ReadPosition();
     has_heading_ = devices_.compass != nullptr && devices_.compass->Read(heading_);
-    if (devices_.clock.Uptime() % kSecondsPerPoint != 0) {
+    // Between two walks there is nothing to store.
+    if (devices_.clock.Uptime() % kSecondsPerPoint != 0 || !recorder_.IsRecording()) {
         return RecordStatus::kOk;
     }
     const std::uint32_t steps = Steps() - steps_stored_;

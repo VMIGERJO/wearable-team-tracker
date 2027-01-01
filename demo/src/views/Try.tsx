@@ -12,7 +12,10 @@ export type ThingName =
   | "wrong-turn"
   | "back"
   | "save"
-  | "straight";
+  | "straight"
+  | "cable"
+  | "copy"
+  | "erase";
 
 interface Thing {
   label: string;
@@ -81,6 +84,28 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
     on: state.mode === "straight",
     disabled: !state.powered,
     run: (walk) => walk.goBack(targetOf(state), true),
+  }),
+  cable: ({ usb: { connected, copying }, powered }) => ({
+    label: connected ? "Pull the cable" : "Plug in the cable",
+    text: copying
+      ? "The copy stops, and goes on at the same place later."
+      : "A new walk starts a minute after the cable is out.",
+    on: connected,
+    disabled: !powered,
+    run: (walk) => (connected ? walk.pullCable() : walk.plugIn()),
+  }),
+  copy: ({ usb: { connected, copying } }) => ({
+    label: "End the walk and copy it",
+    text: "From the tracker to the routes app. Pull the cable halfway.",
+    on: connected && copying,
+    disabled: !connected || copying,
+    run: (walk) => walk.copyWalks(),
+  }),
+  erase: ({ usb: { canErase } }) => ({
+    label: "Erase the tracker",
+    text: "Only when every walk is copied. The line on the map goes too.",
+    disabled: !canErase,
+    run: (walk) => walk.eraseWalks(),
   }),
 };
 

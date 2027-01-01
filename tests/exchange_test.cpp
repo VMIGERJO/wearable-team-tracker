@@ -60,10 +60,7 @@ protected:
     void Seconds(int count) {
         for (; count > 0; --count) {
             walk.AdvanceSecond();
-            ASSERT_EQ(tracker->Second(),
-                      tracker->Recorder().IsRecording() || clock.Uptime() % kSecondsPerPoint != 0
-                          ? RecordStatus::kOk
-                          : RecordStatus::kNotStarted);
+            ASSERT_EQ(tracker->Second(), RecordStatus::kOk);
             guide->Update(tracker->Here(), clock.Uptime());
             exchange->Poll(clock.Uptime());
         }
@@ -329,6 +326,25 @@ TEST_F(UsbExchange, TT13_ThePowerFailsAtAnyMomentOfAnErase) {
             break;
         }
     }
+}
+
+TEST_F(UsbExchange, TT13_AFullLogCanBeCopiedAndErased) {
+    for (int second = 0; tracker->Recorder().Log().FreeSlots() > 0; ++second) {
+        ASSERT_LT(second, 50000);
+        walk.AdvanceSecond();
+        tracker->Second();
+    }
+    const auto walks = computer.Walks();
+    ASSERT_EQ(walks.size(), 1U);
+    std::uint32_t next = walks[0].first;
+    Bytes copied;
+    ASSERT_TRUE(computer.CopyWalk(walks[0], next, copied));
+    EXPECT_EQ(copied, Stored(1));
+    ASSERT_TRUE(computer.Ask(Ask::kEndWalk, 1));
+    ASSERT_TRUE(Erase(1));
+    ASSERT_NO_FATAL_FAILURE(Seconds(100));
+    EXPECT_EQ(tracker->Recorder().Walk(), 2);
+    EXPECT_TRUE(tracker->Recorder().IsRecording());
 }
 
 TEST_F(UsbExchange, TT13_RecordsOnWithoutTheNumbers) {

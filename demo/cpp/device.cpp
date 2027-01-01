@@ -3,10 +3,12 @@
 // The page starts one WebAssembly instance for each time the power comes on, and throws it away
 // when the power fails. Everything in memory is then gone, as on a real board; only the flash,
 // which lives outside this module, is left.
+#include <algorithm>
 #include <array>
 #include <optional>
 
 #include "board.hpp"
+#include "team_tracker/exchange.hpp"
 #include "team_tracker/guide.hpp"
 #include "team_tracker/parts.hpp"
 #include "team_tracker/tracker.hpp"
@@ -22,6 +24,7 @@ FROM_BOARD(flash_read) bool flash_read(std::uint32_t offset, std::uint8_t* data,
 FROM_BOARD(flash_write)
 bool flash_write(std::uint32_t offset, const std::uint8_t* data, std::uint32_t size);
 FROM_BOARD(flash_erase) bool flash_erase(std::uint32_t offset);
+FROM_BOARD(usb_send) void usb_send(const std::uint8_t* data, std::uint32_t size);
 FROM_BOARD(sha256) bool sha256(const std::uint8_t* data, std::uint32_t size, std::uint8_t* out);
 // Returns the number of satellites, or 0 without a position.
 FROM_BOARD(gps_read) std::uint32_t gps_read(std::int32_t* latitude, std::int32_t* longitude);
@@ -47,17 +50,54 @@ namespace {
 constexpr std::uint64_t kDeviceId = 0x7A000001;  // invented
 static_assert(FunctionsOf(board::kParts).record_track);
 static_assert(FunctionsOf(board::kParts).follow_route);
+static_assert(FunctionsOf(board::kParts).exchange_over_usb);
+// The end of the flash holds what is not the track.
+constexpr std::size_t kNumberBytes = 2 * device_kit::kSectorSize;
+constexpr std::size_t kRouteBytes = 18 * device_kit::kSectorSize;
 
+// One part of the flash chip.
 class Flash : public device_kit::FlashDevice {
 public:
-    std::size_t Size() const override { return flash_size(); }
+    void Place(std::size_t start, std::size_t size) {
+        start_ = start;
+        size_ = size;
+    }
+    std::size_t Size() const override { return size_; }
     bool Read(std::size_t offset, std::uint8_t* data, std::size_t size) override {
-        return flash_read(offset, data, size);
+        return flash_read(start_ + offset, data, size);
     }
     bool Write(std::size_t offset, const std::uint8_t* data, std::size_t size) override {
-        return flash_write(offset, data, size);
+        return flash_write(start_ + offset, data, size);
     }
-    bool EraseSector(std::size_t offset) override { return flash_erase(offset); }
+    bool EraseSector(std::size_t offset) override { return flash_erase(start_ + offset); }
+
+private:
+    std::size_t start_ = 0;
+    std::size_t size_ = 0;
+};
+
+// The page puts what comes over the cable in `received`.
+class Usb : public UsbLink {
+public:
+    std::size_t Read(std::uint8_t* data, std::size_t max) override {
+        const std::size_t count = std::min(max, size - at_);
+        std::copy_n(received.data() + at_, count, data);
+        at_ += count;
+        if (at_ == size) {
+            at_ = size = 0;
+        }
+        return count;
+    }
+    bool Write(const std::uint8_t* data, std::size_t count) override {
+        usb_send(data, static_cast<std::uint32_t>(count));
+        return true;
+    }
+
+    std::array<std::uint8_t, 2048> received{};
+    std::size_t size = 0;
+
+private:
+    std::size_t at_ = 0;
 };
 
 class Gps : public PositionSource {
@@ -98,6 +138,9 @@ bool Hash(const std::uint8_t* data, std::size_t size, device_kit::Digest& out) {
 }
 
 Flash flash;
+Flash number_flash;
+Flash route_flash;
+Usb usb;
 Gps gps;
 Motion motion;
 MagneticCompass compass;
@@ -106,8 +149,8 @@ std::optional<Tracker> tracker;
 std::optional<device_kit::HashLog::Cursor> cursor;
 Guide guide;
 Guidance shown;
-// The page puts a route here. In milestone 3 it comes over USB.
-std::array<char, 16384> route_text;
+SafeStore routes(route_flash);
+std::optional<Exchange> exchange;
 
 void Report(const TrackPart& part, std::uint32_t slot) {
     on_part(slot, part.time, part.clock_was_set, part.count, part.steps,
@@ -123,18 +166,26 @@ void Report(const TrackPart& part, std::uint32_t slot) {
 extern "C" {
 
 TO_PAGE(boot) int boot() {
+    const std::size_t track_bytes = flash_size() - kNumberBytes - kRouteBytes;
+    flash.Place(0, track_bytes);
+    number_flash.Place(track_bytes, kNumberBytes);
+    route_flash.Place(track_bytes + kNumberBytes, kRouteBytes);
     TrackerDevices devices{chip_clock, flash};
+    devices.numbers = &number_flash;
     devices.gps = &gps;
     devices.motion = board::kParts.motion_sensor ? &motion : nullptr;
     devices.compass = board::kParts.compass ? &compass : nullptr;
     tracker.emplace(devices, Hash, kDeviceId);
     const RecordStatus status = tracker->Boot();
     cursor = tracker->Recorder().Log().Begin();
+    exchange.emplace(usb, *tracker, guide, routes, kDeviceId);
+    exchange->Boot();
     return static_cast<int>(status);
 }
 TO_PAGE(second) int second() {
     const RecordStatus status = tracker->Second();
     guide.Update(tracker->Here(), chip_clock.Uptime());
+    exchange->Poll(chip_clock.Uptime());
     return static_cast<int>(status);
 }
 
@@ -168,10 +219,18 @@ TO_PAGE(show_waiting) void show_waiting() { Report(tracker->Recorder().Waiting()
 
 TO_PAGE(save_point) int save_point() { return static_cast<int>(tracker->SavePoint()); }
 
-TO_PAGE(route_address) char* route_address() { return route_text.data(); }
-TO_PAGE(route_room) std::uint32_t route_room() { return route_text.size(); }
-TO_PAGE(load_route) int load_route(std::uint32_t size) {
-    return static_cast<int>(guide.Load(route_text.data(), size));
+TO_PAGE(is_recording) int is_recording() { return tracker->Recorder().IsRecording(); }
+
+TO_PAGE(usb_address) std::uint8_t* usb_address() { return usb.received.data(); }
+TO_PAGE(usb_room) std::uint32_t usb_room() { return usb.received.size(); }
+// Takes this many bytes from the cable, and answers through usb_send.
+TO_PAGE(usb_receive) void usb_receive(std::uint32_t size) {
+    usb.size = size;
+    const std::size_t used = tracker->UsedSlots();
+    exchange->Poll(chip_clock.Uptime());
+    if (tracker->UsedSlots() < used) {
+        cursor = tracker->Recorder().Log().Begin();  // the walks were erased
+    }
 }
 TO_PAGE(follow_route) int follow_route() { return guide.FollowRoute(); }
 // Target 0 is the start of the walk, and 1 the first saved point.

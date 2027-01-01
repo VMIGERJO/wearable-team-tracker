@@ -90,8 +90,18 @@ RecordStatus TrackRecorder::Stop(const PointTime& time) {
     if (!recording_) {
         return RecordStatus::kNotStarted;
     }
+    // A full log has no room for the end. The walk has to be over anyway, or nobody could erase it.
+    if (log_.FreeSlots() == 0) {
+        recording_ = false;
+        part_ = {};
+        return RecordStatus::kOk;
+    }
     if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
         return status;
+    }
+    if (log_.FreeSlots() == 0) {
+        recording_ = false;
+        return RecordStatus::kOk;
     }
     WalkMark mark;
     mark.is_start = false;

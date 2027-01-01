@@ -45,7 +45,7 @@ export function* cutPowerAtRandom(
     }
     hardware.powerOn();
     device = new Device(modules, hardware);
-    const { parts: found } = device.readNew();
+    const { parts: found, marks } = device.readNew();
     const check = checkRestart(parts, found, {
       unix: START_OF_WALK + seconds,
       uptime: seconds - poweredOnAt,
@@ -57,7 +57,7 @@ export function* cutPowerAtRandom(
     yield {
       cuts: cut,
       points: parts.reduce((sum, part) => sum + part.points.length, 0),
-      halfWrites: tornSlots(parts, capacity - free).length,
+      halfWrites: tornSlots(parts, capacity - free, marks).length,
       mostLost,
       broken,
       illegalWrites: hardware.illegalWrites,

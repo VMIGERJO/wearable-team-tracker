@@ -1,5 +1,6 @@
 import route from "../../../simulation/routes/loop.json?raw";
 import { checkRestart, type RestartCheck } from "./check.ts";
+import { Computer, type CopiedWalk } from "./computer.ts";
 import { Device, Hardware, type Modules, PowerCut } from "./hardware.ts";
 import {
   type Acceleration,
@@ -44,12 +45,25 @@ export interface Restart extends RestartCheck {
  */
 export type Walker = "path" | "astray" | "guided" | "arrived";
 
+/** The cable, and the computer at its other end. */
+export interface Usb {
+  connected: boolean;
+  copying: boolean;
+  /** Bytes of the route in the flash of the device, as it last told. */
+  routeBytes: number;
+  walks: readonly CopiedWalk[];
+  canErase: boolean;
+}
+
 /** What the page shows. A new object after every change. */
 export interface Snapshot {
   /** Since the start of the walk. */
   seconds: number;
   powered: boolean;
   full: boolean;
+  /** False between two walks, after one was ended over USB. */
+  recording: boolean;
+  usb: Usb;
   gpsBlocked: boolean;
   jumping: boolean;
   standing: boolean;
@@ -74,6 +88,8 @@ export interface Snapshot {
   /** Read back from the simulated flash, like the parts. */
   saved: readonly SavedPlace[];
   parts: readonly TrackPart[];
+  /** Slots with the start or end of a walk. */
+  marks: readonly number[];
   waiting: readonly Point[];
   /** Slots with half a write. */
   torn: readonly number[];
@@ -114,6 +130,8 @@ export class Walk {
   readonly #random: () => number;
   readonly #hardware: Hardware;
   readonly world: World;
+  readonly #computer = new Computer();
+  #routeBytes = 0;
   #device: Device | undefined;
   #poweredOnAt = 0;
   #stepsAtPowerOn = 0;
@@ -128,9 +146,15 @@ export class Walk {
     this.#hardware = new Hardware(modules, SECTORS, this.#pick(2 ** 31));
     this.world = { path: this.#hardware.path, woods: this.#hardware.woods };
     const device = this.#start();
+    this.#computer.plugIn((bytes) => device.overUsb(bytes));
+    this.#computer.sendRoute(route);
+    this.#routeBytes = this.#computer.routeBytes;
+    this.#computer.pull();
     const { capacity, free } = device.memory;
     this.#state = {
       ...nothingKnown,
+      recording: true,
+      usb: this.#usb(),
       seconds: 0,
       powered: true,
       full: false,
@@ -144,6 +168,7 @@ export class Walk {
       ...this.#followed(device),
       saved: [],
       parts: [],
+      marks: [],
       torn: [],
       capacity,
       used: capacity - free,
@@ -160,10 +185,8 @@ export class Walk {
     return Math.floor(this.#random() * below);
   }
 
-  /** Until milestone 3 the device does not keep a route, so it gets one at every start. */
   #start(): Device {
     const device = new Device(this.#modules, this.#hardware);
-    device.loadRoute(route);
     this.#device = device;
     return device;
   }
@@ -179,7 +202,55 @@ export class Walk {
     const jumping = seconds < this.#jumpUntil && !this.#state.gpsBlocked;
     this.#state = { ...this.#state, seconds, jumping, real: this.#real() };
     if (this.#device && !this.#state.full) this.#useDevice(this.#device);
+    if (this.#computer.isConnected) {
+      this.#computer.second();
+      this.#state = { ...this.#state, usb: this.#usb() };
+    }
     this.#lead();
+  }
+
+  #usb(): Usb {
+    return {
+      connected: this.#computer.isConnected,
+      copying: this.#computer.isCopying,
+      routeBytes: this.#routeBytes,
+      walks: this.#computer.walks,
+      canErase: this.#computer.canErase,
+    };
+  }
+  /** What the computer did may have changed the log. */
+  #afterUsb(device: Device): void {
+    this.#state = {
+      ...this.#state,
+      ...this.#stored(device),
+      full: device.memory.free === 0,
+      recording: device.isRecording,
+      usb: this.#usb(),
+    };
+  }
+
+  plugIn(): void {
+    const device = this.#device;
+    if (!device) return;
+    this.#computer.plugIn((bytes) => device.overUsb(bytes));
+    this.#routeBytes = this.#computer.routeBytes;
+    this.#afterUsb(device);
+  }
+  /** In the middle of a copy that is fine. */
+  pullCable(): void {
+    this.#computer.pull();
+    this.#state = { ...this.#state, usb: this.#usb() };
+  }
+  copyWalks(): void {
+    if (!this.#device || !this.#computer.isConnected) return;
+    this.#computer.beginCopy();
+    this.#afterUsb(this.#device);
+  }
+  eraseWalks(): void {
+    if (!this.#device || !this.#computer.canErase) return;
+    this.#computer.erase();
+    this.#state = { ...this.#state, parts: [], saved: [], marks: [], torn: [] };
+    this.#afterUsb(this.#device);
   }
 
   #useDevice(device: Device): void {
@@ -215,16 +286,18 @@ export class Walk {
       guidance: device.guidance,
       ...this.#stored(device),
       full: memory.free === 0,
+      recording: device.isRecording,
     };
   }
 
   /** Adds what the device stored since the last time. */
-  #stored(device: Device): Pick<Snapshot, "parts" | "saved" | "waiting" | "used"> {
-    const { parts, saved } = device.readNew();
+  #stored(device: Device): Pick<Snapshot, "parts" | "saved" | "marks" | "waiting" | "used"> {
+    const { parts, saved, marks } = device.readNew();
     const { capacity, free } = device.memory;
     return {
       parts: parts.length > 0 ? [...this.#state.parts, ...parts] : this.#state.parts,
       saved: saved.length > 0 ? [...this.#state.saved, ...saved] : this.#state.saved,
+      marks: marks.length > 0 ? [...this.#state.marks, ...marks] : this.#state.marks,
       waiting: device.waiting,
       used: capacity - free,
     };
@@ -280,16 +353,19 @@ export class Walk {
 
   #powerOff(): void {
     this.#device = undefined;
+    this.#computer.pull();
     this.#cutAt = {
       unix: START_OF_WALK + this.#state.seconds,
       uptime: this.#state.seconds - this.#poweredOnAt,
     };
-    this.#state = { ...this.#state, ...nothingKnown, powered: false };
+    this.#state = { ...this.#state, ...nothingKnown, powered: false, usb: this.#usb() };
   }
 
   /** The worst moment: halfway through the next write, when ten seconds are not stored yet. */
   cutPower(): void {
     if (!this.#device || this.#state.full) return;
+    // With the cable in, no new walk starts after one that was copied, and nothing is written.
+    this.pullCable();
     this.#hardware.cutPowerAfter(1 + this.#pick(SLOT_BYTES - 1));
     while (this.#device) this.second();
   }
@@ -301,9 +377,12 @@ export class Walk {
     this.#stepsAtPowerOn = this.#hardware.trueSteps;
     const device = this.#start();
     const before = this.#state;
-    const { parts, saved } = device.readNew();
+    const { parts, saved, marks } = device.readNew();
     const { capacity, free } = device.memory;
-    const torn = tornSlots(parts, capacity - free, saved);
+    const torn = tornSlots(parts, capacity - free, [
+      ...marks,
+      ...saved.map(({ slot }) => slot),
+    ]);
     const check = checkRestart(before.parts, parts, this.#cutAt);
     this.#state = {
       ...before,
@@ -313,6 +392,8 @@ export class Walk {
       ...this.#followed(device),
       parts,
       saved,
+      marks,
+      recording: true,
       torn,
       used: capacity - free,
       refused: 0,
@@ -383,17 +464,12 @@ export class Walk {
   }
 }
 
-/**
- * The first slot is the start of the walk. Each other slot holds a part, a saved place or half a
- * write.
- */
+/** Each slot holds a part, or something else that is known, or half a write. */
 export function tornSlots(
   parts: readonly TrackPart[],
   used: number,
-  saved: readonly SavedPlace[] = [],
+  others: readonly number[],
 ): number[] {
-  const whole = new Set([...parts, ...saved].map(({ slot }) => slot));
-  return Array.from({ length: used }, (_, slot) => slot).filter(
-    (slot) => slot > 0 && !whole.has(slot),
-  );
+  const whole = new Set([...parts.map(({ slot }) => slot), ...others]);
+  return Array.from({ length: used }, (_, slot) => slot).filter((slot) => !whole.has(slot));
 }

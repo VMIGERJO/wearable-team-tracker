@@ -36,7 +36,7 @@ const dashes = (slots: readonly number[]): string =>
     .join("");
 
 export function Memory({ state }: { state: Snapshot }): ComponentChildren {
-  const { parts, saved, torn, capacity, used } = state;
+  const { parts, saved, marks, torn, capacity, used } = state;
   const free = Array.from({ length: capacity - used }, (_, i) => used + i);
   const whole = [...parts, ...saved].map(({ slot }) => slot);
   const without = parts
@@ -48,8 +48,8 @@ export function Memory({ state }: { state: Snapshot }): ComponentChildren {
       <p className="muted small">
         Each square holds ten seconds of the walk, and new ones are always added at the end. A
         checksum in each square also covers the one before it, so a half-written square gets
-        noticed after a power cut. The first square is the start of the walk, and a saved place
-        takes a square too.
+        noticed after a power cut. The start and end of a walk and a saved place take a square
+        too.
       </p>
       <svg
         viewBox={`0 0 ${COLUMNS * CELL} ${Math.ceil(capacity / COLUMNS) * CELL}`}
@@ -57,7 +57,7 @@ export function Memory({ state }: { state: Snapshot }): ComponentChildren {
         aria-label="Map of the memory"
       >
         <path className="free" d={squares(free)} />
-        <path className="record" d={squares([0, ...whole])} />
+        <path className="record" d={squares([...marks, ...whole])} />
         <path className="unmeasured" d={dashes(without)} />
         <path className="torn" d={crosses(torn)} />
       </svg>

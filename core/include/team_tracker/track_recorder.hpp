@@ -35,7 +35,8 @@ public:
     std::uint16_t Walk() const { return walk_; }
 
     RecordStatus Start(const PointTime& time);
-    // Also stores the points that were still waiting.
+    // Also stores the points that were still waiting. In a full log the walk ends without a mark,
+    // and goes on after a restart.
     RecordStatus Stop(const PointTime& time);
 
     // Call every kSecondsPerPoint. `steps` counts since the last call, and `heading` is null without

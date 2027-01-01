@@ -70,8 +70,7 @@
 <rect class="band" x="155" y="189" width="70" height="30"/>
 <path class="line graph" d="M161 213l12-9 13 3 8-12 14 4 10-7"/>
 <text x="190" y="251" text-anchor="middle">Routes app</text>
-<text class="small" x="190" y="264" text-anchor="middle">sends routes,</text>
-<text class="small" x="190" y="276" text-anchor="middle">gets recorded walks</text>
+<text class="small" x="190" y="264" text-anchor="middle">routes and walks</text>
 </g>
 <g data-part="teammates">
 <path class="line wave" d="M340 6a10 10 0 0 1 0 14M348 1a18 18 0 0 1 0 24"/>

@@ -19,6 +19,8 @@ const POWER_CUT = 2;
 /** Starts the C++ global objects. The compiler picks this name. */
 const INITIALIZE = "_initialize";
 const SAMPLE_BYTES = 6;
+/** Flash behind the track: 2 sectors for the walk number and 18 for the route. */
+const KEPT_SECTORS = 20;
 /** The page shows this much of the motion sensor. */
 const SAMPLES_SHOWN = 4 * SAMPLES_PER_SECOND;
 
@@ -71,9 +73,10 @@ interface DeviceExports {
   read_new: () => number;
   show_waiting: () => void;
   save_point: () => number;
-  route_address: () => number;
-  route_room: () => number;
-  load_route: (size: number) => number;
+  is_recording: () => number;
+  usb_address: () => number;
+  usb_room: () => number;
+  usb_receive: (size: number) => void;
   follow_route: () => number;
   go_back: (target: number, straight: number) => number;
   guide_mode: () => number;
@@ -131,7 +134,7 @@ export class Hardware {
     const instance = new WebAssembly.Instance(modules.hardware, systemCalls(modules.hardware));
     this.#exports = instance.exports as unknown as HardwareExports;
     this.#exports[INITIALIZE]?.();
-    this.#exports.create(sectors, seed);
+    this.#exports.create(sectors + KEPT_SECTORS, seed);
   }
 
   /** Cuts the power after this many more bytes have been written. */
@@ -269,14 +272,20 @@ export class Device {
   readonly #hardware: Hardware;
   #parts: TrackPart[] = [];
   #saved: SavedPlace[] = [];
+  #marks: number[] = [];
+  #sent: number[] = [];
 
   /** Throws a PowerCut if the power fails while it starts. */
   constructor(modules: Modules, hardware: Hardware) {
     this.#hardware = hardware;
     const board = {
       ...hardware.board(() => this.#exports.memory),
-      // Where a walk starts and ends. The demo has one walk, so it needs nothing from this.
-      on_mark: () => {},
+      on_mark: (slot: number) => {
+        this.#marks.push(slot);
+      },
+      usb_send: (address: number, size: number) => {
+        this.#sent.push(...new Uint8Array(this.#exports.memory.buffer, address, size));
+      },
       on_part: (slot: number, time: number, ...rest: [set: number, ...number[]]) => {
         // The number of points is not needed: they follow one by one.
         const [clockWasSet, , steps = 0, heading = -1] = rest;
@@ -317,11 +326,12 @@ export class Device {
   }
 
   /** What was stored since the last call, read back from the flash. The first time all of it. */
-  readNew(): { parts: TrackPart[]; saved: SavedPlace[] } {
+  readNew(): { parts: TrackPart[]; saved: SavedPlace[]; marks: number[] } {
     this.#parts = [];
     this.#saved = [];
+    this.#marks = [];
     this.#check(this.#exports.read_new());
-    return { parts: this.#parts, saved: this.#saved };
+    return { parts: this.#parts, saved: this.#saved, marks: this.#marks };
   }
 
   /** The points that are only in memory, and would be lost now. */
@@ -336,13 +346,17 @@ export class Device {
     return this.#exports.save_point() === 0;
   }
 
-  /** Gives it a route as the routes app writes it, and starts to follow that. */
-  loadRoute(text: string): void {
-    const bytes = new TextEncoder().encode(text);
-    const { memory, route_address: address, route_room: room } = this.#exports;
-    if (bytes.length > room()) throw new Error("The route is too long");
+  /** Gives it bytes from the USB cable, and returns what it sends back. */
+  overUsb(bytes: Uint8Array): Uint8Array {
+    const { memory, usb_address: address, usb_room: room } = this.#exports;
+    if (bytes.length > room()) throw new Error("Too much at once");
     new Uint8Array(memory.buffer, address(), bytes.length).set(bytes);
-    this.#check(this.#exports.load_route(bytes.length));
+    this.#sent = [];
+    this.#exports.usb_receive(bytes.length);
+    return Uint8Array.from(this.#sent);
+  }
+  get isRecording(): boolean {
+    return this.#exports.is_recording() !== 0;
   }
   followRoute(): void {
     this.#exports.follow_route();

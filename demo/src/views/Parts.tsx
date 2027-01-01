@@ -34,9 +34,14 @@ const parts: { name: string; text: string; kind: Kind }[] = [
   },
   { name: "Memory chip", text: "Follows the rules of real flash memory", kind: "stand-in" },
   {
+    name: "USB exchange",
+    text: "Takes a route, and gives back the recorded walks",
+    kind: "real",
+  },
+  {
     name: "Routes app",
-    text: "Exchange over USB. This page hands over a route file that the app made",
-    kind: "planned",
+    text: "This page plays its part, with a route file that the app made",
+    kind: "stand-in",
   },
   { name: "Teammates", text: "Positions and a call for help by radio", kind: "planned" },
   {

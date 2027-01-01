@@ -2,6 +2,7 @@ import { Folded } from "@vmigerjo/ui-kit";
 import type { ComponentChildren } from "preact";
 import type { Modules } from "../sim/hardware.ts";
 import { Boards } from "./Boards.tsx";
+import { Exchange } from "./Exchange.tsx";
 import { Gps } from "./Gps.tsx";
 import { Guide } from "./Guide.tsx";
 import { HundredCuts } from "./HundredCuts.tsx";
@@ -67,13 +68,13 @@ export function Details({
       );
     case "routes":
       return (
-        <Planned title="Swapping routes and walks with my routes app">
-          <p>
-            A route planned in my routes app will go to the tracker over a USB cable, and
-            recorded walks will go back. This is milestone 3. The tracker can already read the
-            route files of the app: the route on the map is one, and this page hands it over.
-          </p>
-        </Planned>
+        <>
+          <div className="beside">
+            <Try control={control} things={["cable", "copy", "erase", "power"]} />
+            <WalkMap state={state} world={world} />
+          </div>
+          <Exchange state={state} />
+        </>
       );
     case "team":
       return (

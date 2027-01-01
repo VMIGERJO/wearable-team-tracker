@@ -12,7 +12,7 @@ export type View = Part | "overview";
 export const order = Object.keys(partNames) as Part[];
 
 /** The names in the drawing of what has no code yet. It is drawn dashed. */
-export const planned = ["routes-app", "teammates"] as const;
+export const planned = ["teammates"] as const;
 
 export const viewOf = (hash: string): View =>
   order.find((part) => `#${part}` === hash) ?? "overview";
