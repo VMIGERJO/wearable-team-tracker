@@ -1,6 +1,6 @@
 # Exchange over USB
 
-Routes go to the device and walks come back over the USB cable (TT-13). The page **Tracker** of the routes app does this with Web Serial, a function of the browser for serial ports. `tools/tracker.py` does the same with GPX files, for browsers without it.
+Routes go to the device and walks come back over the USB cable (TT-13). The routes app does this under **Setup** with Web Serial, a function of the browser for serial ports. `tools/tracker.py` does the same with GPX files, for browsers without it.
 
 The computer asks and the device answers, one message at a time. Every question can be asked again. After a pulled cable the computer goes on with the next slot or byte that it misses, and the device needs no clean-up.
 
