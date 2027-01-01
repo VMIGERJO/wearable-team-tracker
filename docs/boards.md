@@ -12,10 +12,10 @@ The logic in `core` never calls a chip (TT-15). It talks to interfaces, and each
 | `device_kit::Radio` | Sending and receiving one message | M4 |
 | `Screen` | Dots, and a refresh for e-paper | Not yet |
 | `Buttons` | Whether a button is down | Not yet |
-| `UsbLink` | Bytes over the USB cable | Not yet |
+| `UsbLink` | Bytes over the USB cable | M3 |
 | `Battery` | Voltage | Not yet |
 
-The four that are not used yet may change when the first code needs them.
+The three that are not used yet may change when the first code needs them.
 
 ## One folder per board
 
@@ -30,6 +30,6 @@ The four that are not used yet may change when the first code needs them.
 | Recognise activity | Yes | No | No |
 | Exchange over USB | Yes | Yes | No |
 
-Tracks and routes work in simulation. The table fixes which board will get the other functions. The code for routes and the arrow is described in [navigation](navigation.md).
+Tracks and routes work in simulation. The table fixes which board will get the other functions. The code for routes and the arrow is described in [navigation](navigation.md), and that for the cable in [exchange over USB](usb.md).
 
 The build finds the folders by itself and makes one test program for each, with that board's list. A new board therefore needs only its own folder. The parts lists come from the makers' descriptions and are checked at gates 1 and 5.

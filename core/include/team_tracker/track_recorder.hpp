@@ -12,6 +12,7 @@ enum class RecordStatus {
     kNotStarted,  // no walk is being recorded
     kFull,
     kStorageError,
+    kRefused,  // it would lose something
 };
 
 struct PointTime {
@@ -47,6 +48,14 @@ public:
     // number 1. There is room for 255.
     RecordStatus SavePoint(const PointTime& time, const Position& position);
     std::uint8_t SavedPoints() const { return saved_; }
+
+    // Removes all walks. Returns kRefused while one is being recorded. The next walk still gets the
+    // next number. After a power cut in the middle the oldest walks may still be there.
+    RecordStatus Erase();
+    // The same, also during a walk, which is then over.
+    RecordStatus EraseAnyway();
+    // The next walk gets a higher number than this one.
+    void NumberAfter(std::uint16_t walk);
 
     const TrackPart& Waiting() const { return part_; }
     const device_kit::HashLog& Log() const { return log_; }

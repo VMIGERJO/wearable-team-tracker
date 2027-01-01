@@ -38,7 +38,7 @@ The log in [device-kit](https://github.com/VMIGERJO/device-kit) finds the last w
 
 ## Known limits
 
-- A full log refuses new points and keeps the old ones. Erasing walks that were copied to the routes app comes with M3.
+- A full log refuses new points and keeps the old ones. Walks that were copied to a computer can be [erased](usb.md#ending-and-erasing).
 - After a failed write the device tries once more. If the memory keeps failing, points are lost, and nothing on the device shows that yet.
 - Steps are counted, but not used for the position until M6. The compass direction is stored as measured, without the correction for magnetic north.
 - How long reading the whole log takes after a restart is not measured on a chip.

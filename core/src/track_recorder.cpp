@@ -157,6 +157,24 @@ RecordStatus TrackRecorder::Add(const PointTime& time, const TrackPoint& point, 
     return part_.count == kPointsPerSlot ? StorePart() : RecordStatus::kOk;
 }
 
+RecordStatus TrackRecorder::Erase() {
+    if (recording_) {
+        return RecordStatus::kRefused;
+    }
+    return EraseAnyway();
+}
+
+RecordStatus TrackRecorder::EraseAnyway() {
+    recording_ = false;
+    saved_ = 0;
+    part_ = {};
+    return Translate(log_.EraseAll());
+}
+
+void TrackRecorder::NumberAfter(std::uint16_t walk) {
+    walk_ = std::max(walk_, walk);
+}
+
 // The time of a point follows from its place, so there can be no gap, and the clock can't change.
 bool TrackRecorder::BelongsToPart(const PointTime& time) const {
     return part_.count < kPointsPerSlot && time.clock_was_set == part_.clock_was_set &&

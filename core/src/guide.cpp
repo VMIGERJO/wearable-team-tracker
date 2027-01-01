@@ -3,10 +3,15 @@
 namespace team_tracker {
 
 RouteStatus Guide::Load(const char* text, std::size_t size) {
+    TextInMemory source(text, size);
+    return Load(source);
+}
+
+RouteStatus Guide::Load(TextSource& text) {
     if (mode_ == GuideMode::kRoute) {
         mode_ = GuideMode::kNone;
     }
-    const RouteStatus status = ReadRoute(text, size, route_);
+    const RouteStatus status = ReadRoute(text, route_);
     has_route_ = status == RouteStatus::kOk;
     if (has_route_) {
         on_route_.Start(route_);

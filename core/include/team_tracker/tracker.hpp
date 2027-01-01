@@ -16,6 +16,9 @@ struct TrackerDevices {
     PositionSource* gps = nullptr;
     MotionSensor* motion = nullptr;
     Compass* compass = nullptr;
+    // Two sectors, for the number of the last walk that was erased. Without them walks can't be
+    // erased.
+    device_kit::FlashDevice* numbers = nullptr;
 };
 
 // The device as it is worn: it reads the sensors and records the track.
@@ -32,6 +35,16 @@ public:
     // Saves the place of this second, to go back to. Returns kNotStarted without a position.
     RecordStatus SavePoint();
 
+    // For the exchange with the routes app (TT-13). Both return kOk when there is nothing to do.
+    RecordStatus EndWalk();
+    RecordStatus StartWalk();
+    // Slots of the log in use. Together with the number of the last walk this tells whether
+    // something was recorded since.
+    std::size_t UsedSlots() const;
+    // Removes all walks, if the log is still as the caller saw it. Returns kRefused otherwise, and
+    // while a walk is being recorded.
+    RecordStatus EraseWalks(std::size_t used_slots, std::uint16_t last_walk);
+
     // The position of this second. Without one, `has_position` is false.
     const TrackPoint& Here() const { return here_; }
     std::uint8_t Satellites() const { return satellites_; }
@@ -43,6 +56,9 @@ public:
 
 private:
     PointTime Time();
+    bool ReadErased(std::uint16_t& walk);
+    bool StoreErased(std::uint16_t walk);
+    RecordStatus FinishErase();
     void ReadSteps();
     void ReadPosition();
 

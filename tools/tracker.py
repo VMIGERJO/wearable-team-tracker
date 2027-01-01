@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""Sends a route to the team tracker, and copies its walks, over USB (TT-13).
+
+For browsers that can't use a serial port. Reads and writes GPX, the usual file for tracks.
+docs/usb.md describes the messages. Needs Python 3.9 or later and pyserial.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import struct
+import sys
+import time
+import xml.etree.ElementTree as ET
+import zlib
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Optional, Protocol
+
+VERSION = 1
+HELLO, WALKS, SLOTS, BEGIN_ROUTE, ROUTE_PART, END_WALK, ERASE_WALKS = range(1, 8)
+REPLY, REFUSED = 0x80, 0xFF
+CHANGED, DAMAGED = 3, 5
+REFUSALS = {
+    1: "The tracker does not know this message. It may need newer firmware.",
+    2: "The memory of the tracker reports an error.",
+    CHANGED: "The tracker recorded something new in the meantime. Nothing was erased.",
+    4: "The route is too long for the tracker.",
+    DAMAGED: "The route arrived damaged.",
+    6: "The tracker can't read this route. It keeps the one it had.",
+}
+SLOT = 32
+ROUTE_PART_SIZE = 1000
+MOST_POINTS = 800
+METRES_PER_DEGREE = 111_195.1
+
+
+class TrackerError(Exception):
+    """Something the user should read."""
+
+
+class Refused(TrackerError):
+    def __init__(self, code: int) -> None:
+        super().__init__(REFUSALS.get(code, f"The tracker refused (code {code})."))
+        self.code = code
+
+
+class CableOut(TrackerError):
+    """No answer."""
+
+
+# --- Frames -------------------------------------------------------------------------------------
+
+
+def pack(message: bytes) -> bytes:
+    """Adds the checksum and takes out the zeros (COBS), so that a zero marks the end."""
+    data = message + struct.pack("<I", zlib.crc32(message))
+    out = bytearray(b"\0")
+    block = bytearray()
+    for byte in data:
+        if len(block) == 254:
+            out += bytes([255]) + block
+            block.clear()
+        if byte == 0:
+            out += bytes([len(block) + 1]) + block
+            block.clear()
+        else:
+            block.append(byte)
+    return bytes(out + bytes([len(block) + 1]) + block + b"\0")
+
+
+def unpack(frame: bytes) -> Optional[bytes]:
+    """The message in a frame without its zeros, or None when it is damaged."""
+    out = bytearray()
+    at = 0
+    while at < len(frame):
+        code = frame[at]
+        if code == 0 or at + code > len(frame):
+            return None
+        out += frame[at + 1 : at + code]
+        at += code
+        if code < 255 and at < len(frame):
+            out.append(0)
+    if len(out) <= 4 or struct.unpack("<I", out[-4:])[0] != zlib.crc32(out[:-4]):
+        return None
+    return bytes(out[:-4])
+
+
+# --- Talking to the tracker ---------------------------------------------------------------------
+
+
+class Port(Protocol):
+    def read(self, size: int) -> bytes: ...
+    def write(self, data: bytes) -> object: ...
+    def close(self) -> None: ...
+
+
+@dataclass
+class Hello:
+    version: int
+    recording: bool
+    walk: int
+    device: int
+    used_slots: int
+    slots: int
+    route_size: int
+    route_crc: int
+    route_room: int
+
+
+@dataclass
+class ListedWalk:
+    number: int
+    has_ended: bool
+    first: int
+    end: int
+    slots: int
+
+
+@dataclass
+class Tracker:
+    """Opens the port again when the cable was out, and then goes on where it was."""
+
+    open_port: Callable[[], Port]
+    patience: float = 30.0  # seconds without a cable
+    wait: float = 1.0  # seconds for one reply
+    _port: Optional[Port] = None
+    _number: int = 0
+    _received: bytearray = field(default_factory=bytearray)
+
+    def ask(self, code: int, data: bytes = b"", wait: Optional[float] = None) -> bytes:
+        give_up = time.monotonic() + max(self.patience, 2 * (wait or 0))
+        while True:
+            try:
+                return self._ask_once(code, data, wait or self.wait)
+            except (OSError, CableOut) as error:
+                self.close()
+                if time.monotonic() > give_up:
+                    raise CableOut("The tracker does not answer. Check the cable.") from error
+                time.sleep(0.2)
+
+    def _ask_once(self, code: int, data: bytes, wait: float) -> bytes:
+        if self._port is None:
+            self._port = self.open_port()
+            self._received.clear()
+        self._number = (self._number + 1) % 256
+        self._port.write(pack(bytes([code, self._number]) + data))
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            self._received += self._port.read(4096)
+            while 0 in self._received:
+                frame, _, rest = self._received.partition(b"\0")
+                self._received = bytearray(rest)
+                reply = unpack(bytes(frame))
+                if reply is None or len(reply) < 2 or reply[1] != self._number:
+                    continue
+                if reply[0] == REFUSED:
+                    raise Refused(reply[2])
+                if reply[0] == code | REPLY:
+                    return reply[2:]
+        raise CableOut("No reply.")
+
+    def close(self) -> None:
+        if self._port is not None:
+            try:
+                self._port.close()
+            except OSError:
+                pass
+        self._port = None
+
+    def hello(self) -> Hello:
+        reply = self.ask(HELLO)
+        if reply[0] != VERSION:
+            raise TrackerError("The tracker speaks another version. Update this tool.")
+        fields = struct.unpack("<BBHQIIIII", reply[:32])
+        return Hello(fields[0], bool(fields[1]), *fields[2:])
+
+    def walks(self) -> list[ListedWalk]:
+        out: list[ListedWalk] = []
+        start = 0
+        while True:
+            reply = self.ask(WALKS, struct.pack("<I", start))
+            (start,) = struct.unpack("<I", reply[:4])
+            for number, flags, _, first, end, _, slots in struct.iter_unpack("<HBBIIII", reply[4:]):
+                out.append(ListedWalk(number, bool(flags & 1), first, end, slots))
+            if start == 0:
+                return out
+
+    def copy(self, walk: ListedWalk) -> bytes:
+        out = bytearray()
+        at = walk.first
+        while at < walk.end:
+            reply = self.ask(SLOTS, struct.pack("<II", at, walk.end))
+            (at,) = struct.unpack("<I", reply[:4])
+            out += reply[4:]
+        if len(out) != walk.slots * SLOT:
+            raise TrackerError(f"Walk {walk.number} did not arrive whole.")
+        return bytes(out)
+
+    def send_route(self, text: bytes) -> None:
+        crc = zlib.crc32(text)
+        announce = struct.pack("<II", len(text), crc)
+        # Emptying the flash takes a while.
+        (at,) = struct.unpack("<I", self.ask(BEGIN_ROUTE, announce, wait=10)[:4])
+        while at < len(text):
+            part = text[at : at + ROUTE_PART_SIZE]
+            (at,) = struct.unpack("<I", self.ask(ROUTE_PART, struct.pack("<I", at) + part)[:4])
+        hello = self.hello()
+        if (hello.route_size, hello.route_crc) != (len(text), crc):
+            raise TrackerError("The route did not arrive.")
+
+    def end_walk(self, number: int) -> None:
+        self.ask(END_WALK, struct.pack("<I", number))
+
+    def erase(self, used_slots: int, last_walk: int) -> None:
+        # Up to half a second for each sector of 4 kB in the slowest case.
+        self.ask(ERASE_WALKS, struct.pack("<II", used_slots, last_walk), wait=240)
+
+
+# --- Walks --------------------------------------------------------------------------------------
+
+
+@dataclass
+class Point:
+    time: float
+    latitude: float
+    longitude: float
+
+
+def signed(value: int) -> int:
+    return value - 0x1000 if value & 0x800 else value
+
+
+def points_of(walk: bytes) -> list[Point]:
+    """Takes the slots apart as docs/track.md describes. Points from before the clock was set get
+    their time from the first slot after it. Without one they are left out."""
+    timed: list[tuple[bool, int, Optional[tuple[int, int]]]] = []
+    for at in range(0, len(walk), SLOT):
+        slot = walk[at : at + SLOT]
+        if slot[0] != 0x7A or slot[1] != 0x13:  # version 1, points
+            continue
+        flags, count = slot[2], slot[3]
+        start, latitude, longitude = struct.unpack("<Iii", slot[4:16])
+        differences = []
+        for i in range(16, 28, 3):
+            both = int.from_bytes(slot[i : i + 3], "little")
+            differences.append((signed(both & 0xFFF), signed(both >> 12)))
+        first = next((i for i in range(count) if flags >> i & 1), count)
+        others = iter(differences)
+        for i in range(count):
+            place = None
+            if flags >> i & 1:
+                north, east = (0, 0) if i == first else next(others)
+                place = (latitude + north, longitude + east)
+            timed.append((bool(flags & 0x20), start + 2 * i, place))
+    shift: Optional[int] = None
+    for (was_set, before, _), (is_set, after, _) in zip(timed, timed[1:]):
+        if is_set and not was_set:
+            shift = after - before - 2
+            break
+    out = []
+    for is_set, seconds, place in timed:
+        if place is not None and (is_set or shift is not None):
+            moment = seconds if is_set else seconds + (shift or 0)
+            out.append(Point(moment, place[0] / 1e6, place[1] / 1e6))
+    return out
+
+
+def iso(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def to_gpx(points: list[Point], name: str) -> str:
+    gpx = ET.Element(
+        "gpx", version="1.1", creator="team tracker", xmlns="http://www.topografix.com/GPX/1/1"
+    )
+    track = ET.SubElement(gpx, "trk")
+    ET.SubElement(track, "name").text = name
+    segment: Optional[ET.Element] = None
+    before: Optional[Point] = None
+    for point in points:
+        if segment is None or before is None or point.time - before.time > 60:
+            segment = ET.SubElement(track, "trkseg")
+        item = ET.SubElement(
+            segment, "trkpt", lat=f"{point.latitude:.6f}", lon=f"{point.longitude:.6f}"
+        )
+        ET.SubElement(item, "time").text = iso(point.time)
+        before = point
+    return ET.tostring(gpx, encoding="unicode", xml_declaration=True) + "\n"
+
+
+# --- Routes -------------------------------------------------------------------------------------
+
+
+def read_gpx(text: str) -> tuple[str, list[tuple[float, float]]]:
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as error:
+        raise TrackerError(f"This is not a GPX file: {error}") from error
+    points = []
+    name = ""
+    for item in root.iter():
+        tag = item.tag.rsplit("}", 1)[-1]
+        if tag in ("trkpt", "rtept"):
+            points.append((float(item.attrib["lat"]), float(item.attrib["lon"])))
+        elif tag == "name" and not name:
+            name = (item.text or "").strip()
+    if len(points) < 2:
+        raise TrackerError("The file holds no route.")
+    return name, points
+
+
+def shorten(points: list[tuple[float, float]], most: int) -> tuple[list[int], float]:
+    """Douglas-Peucker: keeps the points that matter most. Returns their numbers, and how many metres
+    the others are from the line."""
+    scale = math.cos(math.radians(points[0][0]))
+    flat = [(p[1] * scale * METRES_PER_DEGREE, p[0] * METRES_PER_DEGREE) for p in points]
+
+    def furthest(first: int, last: int) -> tuple[float, int]:
+        (ax, ay), (bx, by) = flat[first], flat[last]
+        dx, dy = bx - ax, by - ay
+        size = dx * dx + dy * dy
+        worst, at = 0.0, first
+        for i in range(first + 1, last):
+            px, py = flat[i][0] - ax, flat[i][1] - ay
+            t = max(0.0, min(1.0, (px * dx + py * dy) / size)) if size else 0.0
+            distance = math.hypot(px - t * dx, py - t * dy)
+            if distance > worst:
+                worst, at = distance, i
+        return worst, at
+
+    kept = {0, len(points) - 1}
+    pieces = [(*furthest(0, len(points) - 1), 0, len(points) - 1)]
+    while len(kept) < most:
+        worst = max(pieces)
+        if worst[0] <= 1.0:
+            break
+        pieces.remove(worst)
+        _, at, first, last = worst
+        kept.add(at)
+        pieces += [(*furthest(first, at), first, at), (*furthest(at, last), at, last)]
+    return sorted(kept), max(pieces)[0]
+
+
+def to_route(name: str, points: list[tuple[float, float]]) -> bytes:
+    """The format of the routes app, version 1. A GPX file has no turns, so the tracker gets none."""
+    kept, error = shorten(points, MOST_POINTS)
+    pairs: list[int] = []
+    latitude = longitude = 0
+    for i in kept:
+        north, east = round(points[i][0] * 1e5), round(points[i][1] * 1e5)
+        pairs += [north - latitude, east - longitude]
+        latitude, longitude = north, east
+    if math.ceil(error) > 100:
+        raise TrackerError("This route is too long for the tracker.")
+    route = {
+        "v": 1,
+        "name": name[:40],
+        "err": math.ceil(error),
+        "pts": pairs,
+        "cues": [[len(kept) - 1, 10, "Finish"]],
+    }
+    return json.dumps(route, separators=(",", ":"), ensure_ascii=True).encode()
+
+
+# --- Commands -----------------------------------------------------------------------------------
+
+
+def file_name(device: int, number: int, data: bytes, points: list[Point]) -> str:
+    """The same walk always gets the same name, so a second copy replaces nothing else."""
+    digest = hashlib.sha256(struct.pack("<Q", device) + data).hexdigest()[:8]
+    day = iso(points[0].time)[:10] if points else "no-date"
+    return f"{day}-walk-{number}-{digest}.gpx"
+
+
+def copy_walks(tracker: Tracker, folder: Path, erase: bool, end: bool) -> list[Path]:
+    hello = tracker.hello()
+    if hello.recording and end:
+        tracker.end_walk(hello.walk)
+        hello = tracker.hello()
+    folder.mkdir(parents=True, exist_ok=True)
+    files = []
+    for walk in tracker.walks():
+        if not walk.has_ended and walk.number == hello.walk and hello.recording:
+            print(f"Walk {walk.number} is still being recorded. Add --end to end it.")
+            continue
+        data = tracker.copy(walk)
+        points = points_of(data)
+        path = folder / file_name(hello.device, walk.number, data, points)
+        if path.exists():
+            print(f"Walk {walk.number} was copied before: {path}")
+        else:
+            part = path.with_suffix(".part")
+            part.write_text(to_gpx(points, f"Walk {walk.number}"), encoding="utf-8")
+            part.replace(path)
+            print(f"Walk {walk.number}, {len(points)} points: {path}")
+        files.append(path)
+    if erase:
+        if hello.recording:
+            raise TrackerError("Nothing was erased, because a walk is being recorded. Add --end.")
+        tracker.erase(hello.used_slots, hello.walk)
+        print("The walks are erased from the tracker.")
+    return files
+
+
+def find_port() -> str:
+    from serial.tools import list_ports
+
+    ports = [port.device for port in list_ports.comports() if port.vid is not None]
+    if len(ports) != 1:
+        found = ", ".join(ports) or "none"
+        raise TrackerError(f"Choose the port with --port. Found: {found}")
+    return ports[0]
+
+
+def main(arguments: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
+    parser.add_argument("--port", help="such as /dev/ttyACM0 or COM3")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="show what is on the tracker")
+    send = commands.add_parser("send", help="send a route")
+    send.add_argument("file", type=Path, help="a GPX file, for example from the routes app")
+    copy = commands.add_parser("copy", help="copy all walks as GPX")
+    copy.add_argument("folder", type=Path)
+    copy.add_argument("--end", action="store_true", help="first end the walk that is under way")
+    copy.add_argument("--erase", action="store_true", help="then erase the walks from the tracker")
+    options = parser.parse_args(arguments)
+
+    try:
+        import serial
+    except ImportError:
+        print("Install pyserial first: python3 -m pip install pyserial", file=sys.stderr)
+        return 1
+
+    try:
+        name = options.port or find_port()
+        tracker = Tracker(lambda: serial.Serial(name, 115200, timeout=0.05, write_timeout=2))
+        try:
+            if options.command == "list":
+                hello = tracker.hello()
+                print(f"Tracker {hello.device:x}, {hello.used_slots * 100 // hello.slots}% full")
+                print("It has a route." if hello.route_size else "It has no route.")
+                for walk in tracker.walks():
+                    print(f"Walk {walk.number}" + ("" if walk.has_ended else ", not ended"))
+            elif options.command == "send":
+                title, points = read_gpx(options.file.read_text(encoding="utf-8"))
+                tracker.send_route(to_route(title or options.file.stem, points))
+                print("The route is on the tracker.")
+            else:
+                copy_walks(tracker, options.folder, options.erase, options.end)
+        finally:
+            tracker.close()
+    except (TrackerError, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

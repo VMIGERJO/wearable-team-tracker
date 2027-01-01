@@ -35,12 +35,16 @@ add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wsh
 
 add_library(team_tracker_core STATIC
   core/src/course.cpp
+  core/src/crc32.cpp
+  core/src/exchange.cpp
+  core/src/frame.cpp
   core/src/guide.cpp
   core/src/jump_check.cpp
   core/src/line.cpp
   core/src/position.cpp
   core/src/route.cpp
   core/src/route_follower.cpp
+  core/src/safe_store.cpp
   core/src/step_counter.cpp
   core/src/track.cpp
   core/src/track_recorder.cpp
@@ -63,6 +67,8 @@ foreach(BOARD_FILE ${BOARDS})
   get_filename_component(BOARD ${BOARD_FILE} DIRECTORY)
   add_executable(tests_${BOARD}
     tests/course_test.cpp
+    tests/exchange_test.cpp
+    tests/frame_test.cpp
     tests/guide_test.cpp
     tests/guided_walk_test.cpp
     tests/jump_check_test.cpp
@@ -72,6 +78,7 @@ foreach(BOARD_FILE ${BOARDS})
     tests/position_test.cpp
     tests/route_follower_test.cpp
     tests/route_test.cpp
+    tests/safe_store_test.cpp
     tests/simulated_walk_test.cpp
     tests/step_counter_test.cpp
     tests/track_recorder_test.cpp
@@ -85,3 +92,7 @@ foreach(BOARD_FILE ${BOARDS})
     team_tracker_simulation device_kit_testing GTest::gtest_main)
   gtest_discover_tests(tests_${BOARD} TEST_PREFIX "${BOARD}: ")
 endforeach()
+
+# A simulated tracker that the Python tool talks to (TT-13).
+add_executable(usb_device simulation/usb_device.cpp)
+target_link_libraries(usb_device PRIVATE team_tracker_simulation device_kit_testing)

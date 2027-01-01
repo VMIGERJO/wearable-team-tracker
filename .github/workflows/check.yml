@@ -15,6 +15,8 @@ jobs:
       - run: cmake -G Ninja -S . -B build
       - run: cmake --build build
       - run: ctest --test-dir build -j 4 --output-on-failure
+      - run: python3 -m pip install pyserial==3.5
+      - run: python3 -m unittest discover tools
 
   # The page that runs the device code in a browser. Cloudflare builds and publishes it by itself.
   demo:

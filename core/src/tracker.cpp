@@ -2,10 +2,16 @@
 
 #include <array>
 
+#include "team_tracker/crc32.hpp"
+#include "team_tracker/safe_store.hpp"
+
 namespace team_tracker {
 
 RecordStatus Tracker::Boot(device_kit::SlotSink* sink) {
-    const RecordStatus status = recorder_.Mount(sink);
+    RecordStatus status = recorder_.Mount(sink);
+    if (status == RecordStatus::kOk) {
+        status = FinishErase();
+    }
     if (status != RecordStatus::kOk || recorder_.IsRecording()) {
         return status;
     }
@@ -29,6 +35,68 @@ RecordStatus Tracker::SavePoint() {
         return RecordStatus::kNotStarted;
     }
     return recorder_.SavePoint(Time(), here_.position);
+}
+
+// A power cut can stop an erase halfway. The oldest walks are then still there, and the last of them
+// may have lost its end. Going on with that walk would hide the new points behind a walk that the
+// routes app already has. So what was meant to go, goes now.
+RecordStatus Tracker::FinishErase() {
+    std::uint16_t erased = 0;
+    // Recording matters more than the number, so without it the walk goes on.
+    if (devices_.numbers == nullptr || !ReadErased(erased)) {
+        return RecordStatus::kOk;
+    }
+    if (erased > 0 && UsedSlots() > 0 && recorder_.Walk() <= erased) {
+        if (const RecordStatus status = recorder_.EraseAnyway(); status != RecordStatus::kOk) {
+            return status;
+        }
+    }
+    recorder_.NumberAfter(erased);
+    return RecordStatus::kOk;
+}
+
+RecordStatus Tracker::EndWalk() {
+    return recorder_.IsRecording() ? recorder_.Stop(Time()) : RecordStatus::kOk;
+}
+
+RecordStatus Tracker::StartWalk() {
+    return recorder_.IsRecording() ? RecordStatus::kOk : recorder_.Start(Time());
+}
+
+std::size_t Tracker::UsedSlots() const {
+    return recorder_.Log().CapacitySlots() - recorder_.Log().FreeSlots();
+}
+
+RecordStatus Tracker::EraseWalks(std::size_t used_slots, std::uint16_t last_walk) {
+    if (devices_.numbers == nullptr || recorder_.IsRecording() || used_slots != UsedSlots() ||
+        last_walk != recorder_.Walk()) {
+        return RecordStatus::kRefused;
+    }
+    // The number goes first. See FinishErase.
+    return StoreErased(last_walk) ? recorder_.Erase() : RecordStatus::kStorageError;
+}
+
+bool Tracker::ReadErased(std::uint16_t& walk) {
+    walk = 0;
+    SafeStore store(*devices_.numbers);
+    if (store.Mount() != SafeStore::Status::kOk) {
+        return false;
+    }
+    std::array<std::uint8_t, 2> bytes{};
+    store.Read(0, bytes.data(), bytes.size());
+    walk = static_cast<std::uint16_t>(bytes[0] | bytes[1] << 8U);
+    return true;
+}
+
+bool Tracker::StoreErased(std::uint16_t walk) {
+    const std::array<std::uint8_t, 2> bytes{static_cast<std::uint8_t>(walk),
+                                            static_cast<std::uint8_t>(walk >> 8U)};
+    using Status = SafeStore::Status;
+    SafeStore store(*devices_.numbers);
+    return store.Mount() == Status::kOk &&
+           store.Begin(bytes.size(), Crc32(bytes.data(), bytes.size())) == Status::kOk &&
+           store.Add(bytes.data(), bytes.size()) == Status::kOk && store.Check() == Status::kOk &&
+           store.Commit() == Status::kOk;
 }
 
 PointTime Tracker::Time() {

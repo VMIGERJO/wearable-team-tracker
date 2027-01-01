@@ -39,7 +39,9 @@ public:
     Guide& operator=(const Guide&) = delete;
 
     // Reads a route from the routes app and starts to follow it. After an error there is no route.
+    RouteStatus Load(TextSource& text);
     RouteStatus Load(const char* text, std::size_t size);
+    bool HasRoute() const { return has_route_; }
     // Goes on with the route after going back, or starts it again after the finish. Returns false
     // when there is none.
     bool FollowRoute();

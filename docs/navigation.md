@@ -14,7 +14,9 @@ The device reads the JSON that the routes app already sends to watches, version 
 | `err` | Metres that the shortened line may differ from the real path | Added to the warning limit |
 | `name`, `id`, `dist`, `rural`, `rev` | For lists and maps on a watch | Skipped |
 
-`ReadRoute` goes through the text once and needs no memory besides the route itself. A text that is cut off, damaged or too long is refused, and then there is no route at all.
+`ReadRoute` goes through the text once, in parts of 64 bytes, and needs hardly any memory besides the route itself. A text that is cut off, damaged or too long is refused, and then there is no route at all.
+
+The route comes [over USB](usb.md) and is kept in flash.
 
 ## Following
 
@@ -49,7 +51,6 @@ A route takes about 11 kB. The device holds two, the route and the way back, tog
 
 ## Known limits
 
-- Routes stay in memory only. After a restart the route has to be loaded again, until M3 stores it in flash.
 - The names of streets are not kept, so the screen can show "left in 80 m" without a street.
 - Where the track has no positions, the way back is a straight line.
 - Two paths closer than 15 m to each other are taken for one. The way back may then cross what lies between them.

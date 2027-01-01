@@ -47,8 +47,31 @@ enum class RouteStatus {
     kWrong,         // readable, but it can't be a route
 };
 
+// A text that does not have to be in memory as a whole.
+class TextSource {
+public:
+    TextSource() = default;
+    virtual ~TextSource() = default;
+    TextSource(const TextSource&) = delete;
+    TextSource& operator=(const TextSource&) = delete;
+
+    // Copies what starts at `offset`, and returns how much. 0 is the end, or a failure.
+    virtual std::size_t Read(std::size_t offset, char* text, std::size_t most) = 0;
+};
+
+class TextInMemory : public TextSource {
+public:
+    TextInMemory(const char* text, std::size_t size) : text_(text), size_(size) {}
+    std::size_t Read(std::size_t offset, char* text, std::size_t most) override;
+
+private:
+    const char* text_;
+    std::size_t size_;
+};
+
 // Reads a route as the routes app sends it to a watch: JSON, version 1. docs/navigation.md describes
-// it. Uses no memory besides `route`, which is only usable after kOk.
+// it. Needs hardly any memory besides `route`, which is only usable after kOk.
+RouteStatus ReadRoute(TextSource& text, Route& route);
 RouteStatus ReadRoute(const char* text, std::size_t size, Route& route);
 
 }  // namespace team_tracker

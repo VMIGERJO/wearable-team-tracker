@@ -14,38 +14,45 @@ constexpr std::int32_t kMostNumber = 2 * kMostLongitude;
 // With more, the warning would come far too late.
 constexpr std::int32_t kMostMargin = 100;
 
-// Takes JSON apart, one piece at a time. After the first mistake nothing matches any more.
+// The name of a field. `size` counts everything, also what did not fit in `text`.
+struct Key {
+    std::array<char, 8> text{};
+    std::size_t size = 0;
+};
+
+// Takes JSON apart, one piece at a time. After the first mistake nothing matches any more. Keeps only
+// a small part of the text in memory, because a long route takes more than some chips can spare.
 class Json {
 public:
-    Json(const char* text, std::size_t size) : next_(text), end_(text + size) {}
+    explicit Json(TextSource& source) : source_(source) {}
 
     bool Take(char wanted) {
         SkipSpace();
-        if (next_ == end_ || *next_ != wanted) {
+        if (AtLast() || Next() != wanted) {
             return false;
         }
-        ++next_;
+        ++at_;
         return true;
     }
 
     bool AtEnd() {
         SkipSpace();
-        return next_ == end_;
+        return AtLast();
     }
 
     // A whole number. Others don't occur in the parts that are used.
     bool Number(std::int32_t& value) {
         SkipSpace();
-        const bool negative = next_ != end_ && *next_ == '-';
+        const bool negative = !AtLast() && Next() == '-';
         if (negative) {
-            ++next_;
+            ++at_;
         }
-        if (next_ == end_ || !IsDigit(*next_)) {
+        if (AtLast() || !IsDigit(Next())) {
             return false;
         }
         value = 0;
-        for (; next_ != end_ && IsDigit(*next_); ++next_) {
-            value = value * 10 + (*next_ - '0');
+        for (; !AtLast() && IsDigit(Next()); ++at_) {
+            value = value * 10 + (Next() - '0');
             if (value > kMostNumber) {
                 return false;
             }
@@ -53,23 +60,30 @@ public:
         if (negative) {
             value = -value;
         }
-        return next_ == end_ || (*next_ != '.' && *next_ != 'e' && *next_ != 'E');
+        return AtLast() || (Next() != '.' && Next() != 'e' && Next() != 'E');
     }
 
-    // The text between the quotes, as it is written.
-    bool Text(const char*& begin, std::size_t& size) {
+    // The text between the quotes, as it is written. What does not fit in `key` is dropped, because
+    // the names that matter are short.
+    bool Text(Key& key) {
+        key = {};
         if (!Take('"')) {
             return false;
         }
-        begin = next_;
-        for (; next_ != end_; ++next_) {
-            if (*next_ == '"') {
-                size = static_cast<std::size_t>(next_ - begin);
-                ++next_;
+        for (; !AtLast(); ++at_) {
+            if (Next() == '"') {
+                ++at_;
                 return true;
             }
-            if (*next_ == '\\' && ++next_ == end_) {
-                return false;
+            if (key.size < key.text.size()) {
+                key.text[key.size] = Next();
+            }
+            ++key.size;
+            if (Next() == '\\') {
+                ++at_;
+                if (AtLast()) {
+                    return false;
+                }
             }
         }
         return false;
@@ -80,23 +94,23 @@ public:
         std::size_t depth = 0;
         do {
             SkipSpace();
-            if (next_ == end_) {
+            if (AtLast()) {
                 return false;
             }
-            const char* text = nullptr;
-            std::size_t size = 0;
-            if (*next_ == '"') {
-                if (!Text(text, size)) {
+            const char next = Next();
+            if (next == '"') {
+                Key ignored;
+                if (!Text(ignored)) {
                     return false;
                 }
-            } else if (*next_ == '[' || *next_ == '{') {
+            } else if (next == '[' || next == '{') {
                 ++depth;
-                ++next_;
-            } else if (depth > 0 && (*next_ == ']' || *next_ == '}')) {
+                ++at_;
+            } else if (depth > 0 && (next == ']' || next == '}')) {
                 --depth;
-                ++next_;
-            } else if (depth > 0 && (*next_ == ',' || *next_ == ':')) {
-                ++next_;
+                ++at_;
+            } else if (depth > 0 && (next == ',' || next == ':')) {
+                ++at_;
             } else if (!Word()) {
                 return false;
             }
@@ -107,32 +121,46 @@ public:
 private:
     static bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
+    bool AtLast() {
+        if (at_ == size_) {
+            offset_ += size_;
+            size_ = source_.Read(offset_, part_.data(), part_.size());
+            at_ = 0;
+        }
+        return size_ == 0;
+    }
+    char Next() const { return part_[at_]; }
+
     void SkipSpace() {
-        while (next_ != end_ && (*next_ == ' ' || *next_ == '\n' || *next_ == '\r' || *next_ == '\t')) {
-            ++next_;
+        while (!AtLast() && (Next() == ' ' || Next() == '\n' || Next() == '\r' || Next() == '\t')) {
+            ++at_;
         }
     }
 
     // A number, true, false or null.
     bool Word() {
-        const char* const begin = next_;
-        while (next_ != end_ && (IsDigit(*next_) || (*next_ >= 'a' && *next_ <= 'z') ||
-                                 *next_ == '-' || *next_ == '+' || *next_ == '.' || *next_ == 'E')) {
-            ++next_;
+        bool any = false;
+        while (!AtLast() && (IsDigit(Next()) || (Next() >= 'a' && Next() <= 'z') || Next() == '-' ||
+                             Next() == '+' || Next() == '.' || Next() == 'E')) {
+            ++at_;
+            any = true;
         }
-        return next_ != begin;
+        return any;
     }
 
-    const char* next_;
-    const char* end_;
+    TextSource& source_;
+    std::array<char, 64> part_{};
+    std::size_t offset_ = 0;  // of this part in the text
+    std::size_t size_ = 0;
+    std::size_t at_ = 0;
 };
 
-bool IsKey(const char* text, std::size_t size, const char* key) {
+bool IsKey(const Key& key, const char* name) {
     std::size_t i = 0;
-    while (i < size && key[i] != '\0' && text[i] == key[i]) {
+    while (i < key.size && i < key.text.size() && name[i] != '\0' && key.text[i] == name[i]) {
         ++i;
     }
-    return i == size && key[i] == '\0';
+    return i == key.size && name[i] == '\0';
 }
 
 // Where the wearer has nothing to do. A code from a newer version of the app counts as such too.
@@ -221,21 +249,20 @@ RouteStatus ReadMargin(Json& json, float& margin) {
     return metres >= 0 && metres <= kMostMargin ? RouteStatus::kOk : RouteStatus::kWrong;
 }
 
-RouteStatus ReadValue(Json& json, const char* key, std::size_t size, Route& route,
-                      std::int32_t& version) {
-    if (IsKey(key, size, "v")) {
+RouteStatus ReadValue(Json& json, const Key& key, Route& route, std::int32_t& version) {
+    if (IsKey(key, "v")) {
         if (!json.Number(version)) {
             return RouteStatus::kNotReadable;
         }
         return version == kVersion ? RouteStatus::kOk : RouteStatus::kOtherVersion;
     }
-    if (IsKey(key, size, "pts")) {
+    if (IsKey(key, "pts")) {
         return ReadPoints(json, route.line);
     }
-    if (IsKey(key, size, "cues")) {
+    if (IsKey(key, "cues")) {
         return ReadCues(json, route);
     }
-    if (IsKey(key, size, "err")) {
+    if (IsKey(key, "err")) {
         return ReadMargin(json, route.margin);
     }
     return json.Skip() ? RouteStatus::kOk : RouteStatus::kNotReadable;
@@ -261,22 +288,32 @@ RouteStatus Complete(Route& route) {
 
 }  // namespace
 
+std::size_t TextInMemory::Read(std::size_t offset, char* text, std::size_t most) {
+    const std::size_t count = offset < size_ ? std::min(most, size_ - offset) : 0;
+    std::copy_n(text_ + (count > 0 ? offset : 0), count, text);
+    return count;
+}
+
 RouteStatus ReadRoute(const char* text, std::size_t size, Route& route) {
+    TextInMemory source(text, size);
+    return ReadRoute(source, route);
+}
+
+RouteStatus ReadRoute(TextSource& text, Route& route) {
     route.line.Start({});
     route.cue_count = 0;
     route.margin = 0.0F;
     std::int32_t version = 0;
-    Json json(text, size);
+    Json json(text);
     if (!json.Take('{')) {
         return RouteStatus::kNotReadable;
     }
     do {
-        const char* key = nullptr;
-        std::size_t key_size = 0;
-        if (!json.Text(key, key_size) || !json.Take(':')) {
+        Key key;
+        if (!json.Text(key) || !json.Take(':')) {
             return RouteStatus::kNotReadable;
         }
-        const RouteStatus status = ReadValue(json, key, key_size, route, version);
+        const RouteStatus status = ReadValue(json, key, route, version);
         if (status != RouteStatus::kOk) {
             return status;
         }
