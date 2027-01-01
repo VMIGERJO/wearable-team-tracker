@@ -157,6 +157,33 @@ TEST_F(Sealed, TT02_WithoutAKeyNothingIsSent) {
     EXPECT_FALSE(fresh.seal->Seal(1, Example(), message));
 }
 
+// Needs no real encryption, which would take long for this many.
+TEST_F(Sealed, TT02_NumbersGoOnAfter65536Messages) {
+    device_kit::Aes256Gcm none{};
+    none.seal = [](const RadioKey&, const device_kit::Nonce&, const std::uint8_t*, std::size_t,
+                   const std::uint8_t*, std::size_t, std::uint8_t*) { return true; };
+    TeamSeal seal(*sender.keys, *sender.memory, none, 1);
+    ASSERT_TRUE(seal.Start());
+    std::set<std::uint32_t> counters;
+    Message message;
+    for (int i = 0; i < 70'000; ++i) {
+        ASSERT_TRUE(seal.Seal(1, Example(), message));
+        counters.insert(static_cast<std::uint32_t>(message.bytes[6]) |
+                        static_cast<std::uint32_t>(message.bytes[7]) << 8U |
+                        static_cast<std::uint32_t>(message.bytes[8]) << 16U);
+    }
+    EXPECT_EQ(counters.size(), 70'000U);
+}
+
+// Two bytes for the session. After that many starts there are no messages until a new key.
+TEST_F(Sealed, TT02_StopsBeforeASessionIsUsedTwice) {
+    ASSERT_TRUE(sender.keys->Store({0xFFFE, 0}));
+    EXPECT_TRUE(sender.seal->Start());
+    EXPECT_FALSE(sender.seal->Start());
+    Message message;
+    EXPECT_FALSE(sender.seal->Seal(1, Example(), message));
+}
+
 TEST_F(Sealed, TT02_NothingReadableGoesThroughTheAir) {
     const Message message = Seal();
     const TeamPlain plain = Encode(Example());

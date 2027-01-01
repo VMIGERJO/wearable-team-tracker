@@ -66,6 +66,11 @@ protected:
         return static_cast<std::size_t>(std::count_if(
             all.begin(), all.end(), [&](const auto& one) { return one.from == number - 1; }));
     }
+    const SimulatedNet::Transmission& LastOf(std::size_t number) {
+        const auto& all = team.net.Transmissions();
+        return *std::find_if(all.rbegin(), all.rend(),
+                             [&](const auto& one) { return one.from == number - 1; });
+    }
     // Returns the seconds until it is so, or more than `most`.
     double Until(const std::function<bool()>& is_so, double most) {
         double seconds = 0;
@@ -170,16 +175,58 @@ TEST_F(TeamOf, TT01_TheTeamIsStillThereAfterARestart) {
     EXPECT_TRUE(Device(1).Row(2).has_position);
 }
 
+TEST_F(TeamOf, TT01_ANewTeamStartsWithoutTheOldPositions) {
+    Create(2);
+    team.Advance(200);
+    ASSERT_TRUE(Device(1).Row(2).was_heard);
+    key[0] ^= 0xFFU;
+    const auto setup = SetupMessage(1, key, {"Xena", "Yara"});
+    ASSERT_EQ(Device(1).SetUp(setup.data(), setup.size()), Team::SetupStatus::kOk);
+    EXPECT_FALSE(Device(1).Row(2).was_heard);
+}
+
+TEST_F(TeamOf, TT01_TheFirstPositionGoesOutSoonAlsoFromSomeoneWhoIsStill) {
+    Create(2);
+    Stand(2);
+    Member(2).walk.BlockGps(true);
+    team.Advance(120);
+    ASSERT_TRUE(Device(1).Row(2).was_heard);
+    ASSERT_FALSE(Device(1).Row(2).has_position);
+    Member(2).walk.BlockGps(false);
+    team.Advance(60);
+    EXPECT_TRUE(Device(1).Row(2).has_position);
+}
+
+// After 18 hours the two bytes for the age are full.
+TEST_F(TeamOf, TT01_AVeryOldPositionDoesNotBecomeNew) {
+    Create(2);
+    StandAll();
+    team.Advance(120);
+    Member(2).walk.BlockGps(true);
+    team.Advance(1);
+    team.net.Advance(20 * 3600 * kSecond);
+    team.Advance(11);
+    EXPECT_LE(Device(1).Row(2).heard_ago, 11U);
+    EXPECT_GE(Device(1).Row(2).age, TeamMessage::kMostAge);
+}
+
 // TT-02
+
+// Someone in the setup of another device only. Their messages have no name here.
+TEST_F(TeamOf, TT02_AMemberThatIsNotInTheListIsRefused) {
+    Create(3);
+    const auto setup = SetupMessage(1, key, {"Anna", "Bram"});
+    ASSERT_EQ(Device(1).SetUp(setup.data(), setup.size()), Team::SetupStatus::kOk);
+    team.Advance(120);
+    EXPECT_GT(Device(1).Refused(TeamSeal::Result::kNotOurs), 0U);
+    EXPECT_TRUE(Device(1).Row(2).was_heard);
+    EXPECT_FALSE(Device(1).Row(3).was_heard);
+}
 
 TEST_F(TeamOf, TT02_ARecordedMessageIsRefusedAlsoAfterARestart) {
     Create(3);
     team.Advance(300);
-    const device_kit::Message recorded = [&] {
-        const auto& all = team.net.Transmissions();
-        return std::find_if(all.rbegin(), all.rend(), [](const auto& one) { return one.from == 1; })
-            ->message;
-    }();
+    const device_kit::Message recorded = LastOf(2).message;
     const auto refused = [&] { return Device(3).Refused(TeamSeal::Result::kRepeated); };
     const TeamRow before = Device(3).Row(2);
     Member(2).SwitchOff();
@@ -319,6 +366,9 @@ TEST_F(TeamOf, TT03_ADeviceThatNeverHadGpsFindsItsTurn) {
     EXPECT_EQ(Device(3).Time(), TimeLevel::kNone);
     team.Advance(200);
     EXPECT_EQ(Device(3).Time(), TimeLevel::kKept);
+    const std::uint64_t phase = LastOf(3).start % SlotClock::kCycle;
+    EXPECT_NEAR(static_cast<double>(phase),
+                static_cast<double>(SlotClock::StartOf(3, Device(3).Airtime())), 110'000);
     const std::size_t before = Collisions();
     team.Advance(1800);
     EXPECT_EQ(Collisions(), before);
@@ -335,7 +385,60 @@ TEST_F(TeamOf, TT03_ARadioThatFailsIsTriedAgain) {
     EXPECT_LE(Device(1).Row(2).heard_ago, 60U);
 }
 
+// The processor was busy and comes too late. Its message would reach into the next slot.
+TEST_F(TeamOf, TT03_WhoIsTooLateWaitsForTheNextRound) {
+    Create(3);
+    team.Advance(600);
+    Device(2).Call();
+    Until([&] { return team.net.Now() % SlotClock::kCycle == 1'300'000; }, 11);
+    const std::size_t before = SentBy(2);
+    team.net.Advance(600'000);
+    Member(2).Poll();
+    EXPECT_EQ(SentBy(2), before);
+    team.Advance(11);
+    EXPECT_EQ(SentBy(2), before + 1);
+}
+
 // TT-04
+
+// Someone who needs help often lies still.
+TEST_F(TeamOf, TT04_AfterTheConfirmationThePositionStillGoesOutEveryMinute) {
+    Create(2);
+    Stand(2);
+    team.Advance(600);
+    HoldSos(2);
+    team.Advance(600);
+    ASSERT_EQ(Device(2).Sos(), SosState::kConfirmed);
+    EXPECT_LE(team.net.LongestSilence(1, team.net.Now() - 600 * kSecond, team.net.Now()), kMinute);
+}
+
+TEST_F(TeamOf, TT04_EachCallThatArrivesIsConfirmedOnce) {
+    Create(2);
+    StandAll();
+    team.Advance(600);
+    HoldSos(2);
+    ASSERT_LE(Until([&] { return Device(1).Row(2).sos == SosState::kCalling; }, 60), 11);
+    team.net.Block(1, true);
+    const std::size_t before = SentBy(1);
+    team.Advance(100);
+    EXPECT_LE(SentBy(1), before + 2) << "one answer, and perhaps its own position";
+}
+
+// The flash of number 2 fails, so after a restart it does not know that it called.
+TEST_F(TeamOf, TT04_ACallIsNotForgottenWithoutAnEnd) {
+    Create(2);
+    team.Advance(600);
+    HoldSos(2);
+    team.Advance(30);
+    Member(2).SwitchOff();
+    Member(2).memory.EraseSector(0);
+    Member(2).memory.EraseSector(device_kit::kSectorSize);
+    ASSERT_TRUE(Member(2).SwitchOn());
+    ASSERT_EQ(Device(2).Sos(), SosState::kNone);
+    team.Advance(61);
+    EXPECT_LE(Device(1).Row(2).heard_ago, 61U);
+    EXPECT_EQ(Device(1).Row(2).sos, SosState::kConfirmed);
+}
 
 TEST_F(TeamOf, TT04_ACallArrivesAndStopsRepeatingOnceConfirmed) {
     Create(8);

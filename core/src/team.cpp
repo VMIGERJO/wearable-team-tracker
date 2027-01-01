@@ -52,7 +52,7 @@ bool Team::Start() {
     sos_id_ = memory_.SosId();
     calls_ = 0;
     confirmed_by_ = 0;
-    has_news_ = sos_ == SosState::kCalling;
+    has_news_ = false;
     has_sent_ = false;
     return true;
 }
