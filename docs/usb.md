@@ -1,6 +1,6 @@
 # Exchange over USB
 
-Routes go to the device and walks come back over the USB cable (TT-13). The routes app does this under **Setup** with Web Serial, a function of the browser for serial ports. `tools/tracker.py` does the same with GPX files, for browsers without it.
+Routes go to the device and walks come back over the USB cable (TT-13). The routes app does this under **Setup** with Web Serial, a function of the browser for serial ports. `tools/tracker.py` does the same with GPX files, for browsers without it. A team is set up and read over the same cable, by the [tracker app](https://teamtracker.jordivanmigerode.be) and the same Python tool (TT-01).
 
 The computer asks and the device answers, one message at a time. Every question can be asked again. After a pulled cable the computer goes on with the next slot or byte that it misses, and the device needs no clean-up.
 
@@ -27,8 +27,12 @@ The first byte of a message is its code and the second a number that the reply r
 | 5 | Part of a route | Offset `u32`, bytes | Bytes that are here now `u32` |
 | 6 | End the walk | Its number `u32` | |
 | 7 | Erase all walks | Slots in use `u32`, number of the last walk `u32` | |
+| 8 | Set up a team | Own number `u8`, key of 32 bytes, number of members `u8`, then for each name its length `u8` and its bytes in UTF-8 | |
+| 9 | Team | | Own number `u8`, number of members `u8`, who confirmed the own call or 0 `u8`, how sure the clock is `u8`, then the members |
 
 A walk in the list has: number `u16`, flags `u8` (1: it has ended, 2: the clock was set at the start), an unused byte, first slot `u32`, the slot after the last `u32`, time of the first slot `u32`, whole slots `u32`. The last number tells the computer how many slots it has to receive.
+
+A member in the reply to 9 has: flags `u8` (1: it was heard, 2: it has a position), call for help `u8` (0 none, 1 calling, 2 confirmed, 3 ended), seconds since it was heard `u32`, age of the position in seconds `u32`, latitude and longitude in 1e-7 of a degree `i32` `i32`, then the length of the name `u8` and its bytes. The connected device is in the list too. Both numbers are 0 when it is in no team. A team has 2 to 9 members, and a name 1 to 12 bytes. [The team](team.md) explains the rest.
 
 A slot is described in [the track](track.md). Its second half, the hash, is checked on the device and not sent.
 
@@ -42,6 +46,7 @@ Code 255 is a refusal, with a reason:
 | 4 | The route does not fit |
 | 5 | The route arrived damaged. Begin again |
 | 6 | The text is no route. The stored one stays |
+| 7 | This is no team. The one before stays |
 
 ## Keeping the route
 

@@ -10,12 +10,14 @@ The logic in `core` never calls a chip (TT-15). It talks to interfaces, and each
 | `Clock` | Seconds since power-on, and the date once GPS has set it | M1 |
 | `device_kit::FlashDevice` | Reading, writing and erasing flash | M1 |
 | `device_kit::Radio` | Sending and receiving one message | M4 |
+| `device_kit::Clock` | Microseconds since power-on | M4 |
+| `SecondPulse` | The moment at which a whole second of GPS time began | M4 |
 | `Screen` | Dots, and a refresh for e-paper | Not yet |
-| `Buttons` | Whether a button is down | Not yet |
+| `Buttons` | Whether a button is down | M4 |
 | `UsbLink` | Bytes over the USB cable | M3 |
 | `Battery` | Voltage | Not yet |
 
-The three that are not used yet may change when the first code needs them.
+The two that are not used yet may change when the first code needs them.
 
 ## One folder per board
 
@@ -28,8 +30,9 @@ The three that are not used yet may change when the first code needs them.
 | Direction arrow | Always | Only while moving | No |
 | Continue without GPS | Yes | No | No |
 | Recognise activity | Yes | No | No |
+| Call for help | Yes | Yes | No, but it confirms the calls of others |
 | Exchange over USB | Yes | Yes | No |
 
-Tracks and routes work in simulation. The table fixes which board will get the other functions. The code for routes and the arrow is described in [navigation](navigation.md), and that for the cable in [exchange over USB](usb.md).
+Tracks and routes work in simulation. The table fixes which board will get the other functions. The code for routes and the arrow is described in [navigation](navigation.md), that for the cable in [exchange over USB](usb.md), and that for the radio in [the team](team.md).
 
 The build finds the folders by itself and makes one test program for each, with that board's list. A new board therefore needs only its own folder. The parts lists come from the makers' descriptions and are checked at gates 1 and 5.

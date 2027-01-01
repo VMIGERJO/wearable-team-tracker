@@ -77,7 +77,7 @@ export class TeamMapView {
     container.classList.toggle("dark", this.#isDark);
     this.#map.touchZoomRotate.disableRotation();
     this.#map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-    this.#map.addControl(new ScaleControl(), "bottom-left");
+    this.#map.addControl(new ScaleControl(), "top-left");
     // Without the background the marks and the scale still work.
     this.#map.on("error", ({ error }) => console.warn("Map", error.message));
     this.#watcher = new MutationObserver(this.#paint);
