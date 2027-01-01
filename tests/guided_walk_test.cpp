@@ -2,6 +2,7 @@
 // the device points (TT-08, TT-09). GPS and compass have their errors.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <optional>

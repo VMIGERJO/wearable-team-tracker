@@ -1,6 +1,7 @@
 // A team is set up over USB, and the laptop sees what the device hears (TT-01).
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 #include <random>
 #include <string>
