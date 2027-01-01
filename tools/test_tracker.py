@@ -34,9 +34,9 @@ def gpx_route(count: int) -> str:
 
 
 class WithDevice(unittest.TestCase):
-    def start(self, seconds: int, pull_after: int = 0) -> tool.Tracker:
+    def start(self, seconds: int, pull_after: int = 0, team: str = "") -> tool.Tracker:
         device = subprocess.Popen(
-            [DEVICE, str(seconds), str(pull_after)], stdout=subprocess.PIPE, text=True
+            [DEVICE, str(seconds), str(pull_after), team], stdout=subprocess.PIPE, text=True
         )
         self.addCleanup(device.stdout.close)
         self.addCleanup(device.wait)
@@ -95,6 +95,31 @@ class WithDevice(unittest.TestCase):
             file.write_text("<gpx/>", encoding="utf-8")
             self.assertEqual(tool.main(["--port", self.port, "send", str(file)]), 1)
 
+    def test_tt01_shows_the_team_with_its_positions(self) -> None:
+        members = self.start(300, team="team").team()
+        self.assertEqual([member.name for member in members], ["Anna", "Bram", "Cleo"])
+        self.assertEqual([member.is_own for member in members], [True, False, False])
+        for member in members:
+            self.assertTrue(51.4 < member.place[0] < 51.6)
+            self.assertTrue(2.9 < member.place[1] < 3.1)
+            self.assertLessEqual(member.age, 61)
+        self.assertIn("Anna (this tracker): 51.5", tool.show_team(members))
+
+    def test_tt01_sets_up_a_team(self) -> None:
+        tracker = self.start(10, pull_after=3000)
+        self.assertEqual(tracker.team(), [])
+        tracker.set_up_team(2, bytes(range(32)), ["An", "Zoë"])
+        an, zoe = tracker.team()
+        self.assertEqual((an.name, an.was_heard, an.place), ("An", False, None))
+        self.assertEqual((zoe.name, zoe.is_own), ("Zoë", True))
+        with self.assertRaises(tool.Refused):
+            tracker.set_up_team(3, bytes(range(32)), ["An", "Zoë"])
+        self.assertEqual(len(tracker.team()), 2)
+        asked = []
+        with self.assertRaisesRegex(tool.TrackerError, "same tracker"):
+            tool.set_up_team(tracker, ["An", "Bo"], asked.append)
+        self.assertEqual(asked, ["An", "Bo"])
+
 
 class Alone(unittest.TestCase):
     def test_tt13_frames_are_those_of_the_device(self) -> None:
@@ -118,6 +143,11 @@ class Alone(unittest.TestCase):
         self.assertLess(error, 25)
         straight = [(51.5 + i * 1e-4, 3.0) for i in range(50)]
         self.assertEqual(tool.shorten(straight, 800), ([0, 49], tool.shorten(straight, 800)[1]))
+
+    def test_tt01_refuses_a_wrong_team_before_it_asks_for_a_tracker(self) -> None:
+        for names in (["An"], ["x"] * 2, [str(i) for i in range(10)], ["An", "thirteen byte"]):
+            with self.assertRaises(tool.TrackerError):
+                tool.set_up_team(None, names, self.fail)
 
 
 if __name__ == "__main__":

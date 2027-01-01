@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sends a route to the team tracker, and copies its walks, over USB (TT-13).
+"""Sends a route to the team tracker, copies its walks, and sets up a team, over USB (TT-13, TT-01).
 
 For browsers that can't use a serial port. Reads and writes GPX, the usual file for tracks.
 docs/usb.md describes the messages. Needs Python 3.9 or later and pyserial.
@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import math
+import secrets
 import struct
 import sys
 import time
@@ -22,7 +23,7 @@ from pathlib import Path
 from typing import Callable, Optional, Protocol
 
 VERSION = 1
-HELLO, WALKS, SLOTS, BEGIN_ROUTE, ROUTE_PART, END_WALK, ERASE_WALKS = range(1, 8)
+HELLO, WALKS, SLOTS, BEGIN_ROUTE, ROUTE_PART, END_WALK, ERASE_WALKS, SET_UP_TEAM, TEAM = range(1, 10)
 REPLY, REFUSED = 0x80, 0xFF
 CHANGED, DAMAGED = 3, 5
 REFUSALS = {
@@ -32,7 +33,10 @@ REFUSALS = {
     4: "The route is too long for the tracker.",
     DAMAGED: "The route arrived damaged.",
     6: "The tracker can't read this route. It keeps the one it had.",
+    7: "The tracker can't read this team. It keeps the one it had.",
 }
+MOST_MEMBERS = 9
+MOST_NAME_BYTES = 12
 SLOT = 32
 ROUTE_PART_SIZE = 1000
 MOST_POINTS = 800
@@ -119,6 +123,22 @@ class ListedWalk:
     first: int
     end: int
     slots: int
+
+
+@dataclass
+class Member:
+    """One line of the team, as the tracker knows it."""
+
+    name: str
+    is_own: bool
+    was_heard: bool
+    heard_ago: int  # seconds
+    place: Optional[tuple[float, float]]
+    age: int  # of the place, in seconds
+    sos: str
+
+
+SOS = ("", "SOS, nobody confirmed yet", "SOS, confirmed", "")
 
 
 @dataclass
@@ -219,6 +239,31 @@ class Tracker:
     def erase(self, used_slots: int, last_walk: int) -> None:
         # Up to half a second for each sector of 4 kB in the slowest case.
         self.ask(ERASE_WALKS, struct.pack("<II", used_slots, last_walk), wait=240)
+
+    def set_up_team(self, own: int, key: bytes, names: list[str]) -> None:
+        message = bytes([own]) + key + bytes([len(names)])
+        for name in names:
+            text = name.encode()
+            message += bytes([len(text)]) + text
+        self.ask(SET_UP_TEAM, message, wait=5)
+
+    def team(self) -> list[Member]:
+        reply = self.ask(TEAM)
+        own, count = reply[0], reply[1]
+        at = 4
+        out = []
+        for number in range(1, count + 1):
+            flags, sos, heard_ago, age, latitude, longitude, size = struct.unpack_from(
+                "<BBIIiiB", reply, at
+            )
+            at += 19
+            name = reply[at : at + size].decode(errors="replace")
+            at += size
+            place = (latitude / 1e7, longitude / 1e7) if flags & 2 else None
+            out.append(
+                Member(name, number == own, bool(flags & 1), heard_ago, place, age, SOS[sos & 3])
+            )
+        return out
 
 
 # --- Walks --------------------------------------------------------------------------------------
@@ -421,6 +466,45 @@ def copy_walks(tracker: Tracker, folder: Path, erase: bool, end: bool) -> list[P
     return files
 
 
+def set_up_team(
+    tracker: Tracker, names: list[str], next_tracker: Callable[[str], object]
+) -> None:
+    """Gives every tracker the same new key. The key is shown to nobody and kept nowhere else, so a
+    team that changes is set up again as a whole."""
+    if not 2 <= len(names) <= MOST_MEMBERS:
+        raise TrackerError(f"A team has 2 to {MOST_MEMBERS} members.")
+    if len(set(names)) < len(names):
+        raise TrackerError("Two members have the same name.")
+    for name in names:
+        if not name.isprintable() or not 1 <= len(name.encode()) <= MOST_NAME_BYTES:
+            raise TrackerError(f"A name has 1 to {MOST_NAME_BYTES} letters: {name!r}")
+    key = secrets.token_bytes(32)
+    done: set[int] = set()
+    for own, name in enumerate(names, 1):
+        next_tracker(name)
+        device = tracker.hello().device
+        if device in done:
+            raise TrackerError("This is the same tracker as before. Start again with the first.")
+        tracker.set_up_team(own, key, names)
+        done.add(device)
+        tracker.close()
+
+
+def show_team(members: list[Member]) -> str:
+    if not members:
+        return "This tracker is in no team."
+    lines = []
+    for member in members:
+        if member.place is None:
+            text = "no position yet" if member.was_heard else "not heard yet"
+        else:
+            latitude, longitude = member.place
+            text = f"{latitude:.5f}, {longitude:.5f}, {member.age} s ago"
+        name = f"{member.name} (this tracker)" if member.is_own else member.name
+        lines.append(f"{name}: {text}" + (f". {member.sos}" if member.sos else ""))
+    return "\n".join(lines)
+
+
 def find_port() -> str:
     from serial.tools import list_ports
 
@@ -442,6 +526,8 @@ def main(arguments: Optional[list[str]] = None) -> int:
     copy.add_argument("folder", type=Path)
     copy.add_argument("--end", action="store_true", help="first end the walk that is under way")
     copy.add_argument("--erase", action="store_true", help="then erase the walks from the tracker")
+    team = commands.add_parser("team", help="show the team, or set up a new one")
+    team.add_argument("names", nargs="*", help="everyone in the new team, such as Anna Bram Cleo")
     options = parser.parse_args(arguments)
 
     try:
@@ -451,8 +537,11 @@ def main(arguments: Optional[list[str]] = None) -> int:
         return 1
 
     try:
-        name = options.port or find_port()
-        tracker = Tracker(lambda: serial.Serial(name, 115200, timeout=0.05, write_timeout=2))
+        # Each tracker of a team may get another port. Otherwise it stays the same, so that the tool
+        # waits for it when the cable is out.
+        is_team = options.command == "team" and options.names
+        name = options.port or (None if is_team else find_port())
+        tracker = Tracker(lambda: serial.Serial(name or find_port(), 115200, timeout=0.05, write_timeout=2))
         try:
             if options.command == "list":
                 hello = tracker.hello()
@@ -464,6 +553,15 @@ def main(arguments: Optional[list[str]] = None) -> int:
                 title, points = read_gpx(options.file.read_text(encoding="utf-8"))
                 tracker.send_route(to_route(title or options.file.stem, points))
                 print("The route is on the tracker.")
+            elif options.command == "team" and options.names:
+                set_up_team(
+                    tracker,
+                    options.names,
+                    lambda who: input(f"Connect the tracker of {who} and press Enter. "),
+                )
+                print("The team is ready.")
+            elif options.command == "team":
+                print(show_team(tracker.team()))
             else:
                 copy_walks(tracker, options.folder, options.erase, options.end)
         finally:

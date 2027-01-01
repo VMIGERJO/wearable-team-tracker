@@ -91,6 +91,7 @@ foreach(BOARD_FILE ${BOARDS})
     tests/slot_clock_test.cpp
     tests/sos_button_test.cpp
     tests/step_counter_test.cpp
+    tests/team_exchange_test.cpp
     tests/team_memory_test.cpp
     tests/team_message_test.cpp
     tests/team_setup_test.cpp
@@ -107,6 +108,6 @@ foreach(BOARD_FILE ${BOARDS})
   gtest_discover_tests(tests_${BOARD} TEST_PREFIX "${BOARD}: ")
 endforeach()
 
-# A simulated tracker that the Python tool talks to (TT-13).
+# A simulated tracker that the Python tool talks to (TT-13, TT-01).
 add_executable(usb_device simulation/usb_device.cpp)
-target_link_libraries(usb_device PRIVATE team_tracker_simulation device_kit_testing)
+target_link_libraries(usb_device PRIVATE team_tracker_simulation device_kit_testing device_kit_psa)

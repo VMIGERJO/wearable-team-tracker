@@ -13,6 +13,8 @@ constexpr std::uint8_t kRefused = 0xFF;
 constexpr std::size_t kHeader = 2;        // code and number
 constexpr std::uint8_t kHasEnded = 1;
 constexpr std::uint8_t kClockWasSet = 2;
+constexpr unsigned kWasHeard = 1;
+constexpr unsigned kHasPosition = 2;
 
 std::uint16_t WalkOf(const SlotBytes& slot) {
     return static_cast<std::uint16_t>(slot[30] | slot[31] << 8U);
@@ -156,7 +158,46 @@ bool Exchange::Fill(const Question& question, Refusal& refusal) {
         refusal = RefusalOf(status);
         return status == RecordStatus::kOk;
     }
+    if (team_ != nullptr && question.code == static_cast<std::uint8_t>(Ask::kSetUpTeam)) {
+        return SetUpTeam(question, refusal);
+    }
+    if (team_ != nullptr && has(Ask::kTeam, 0)) {
+        ShowTeam();
+        return true;
+    }
     return false;
+}
+
+bool Exchange::SetUpTeam(const Question& question, Refusal& refusal) {
+    const Team::SetupStatus status = team_->SetUp(question.data, question.size);
+    refusal = status == Team::SetupStatus::kNotReadable ? Refusal::kNoTeam : Refusal::kStorage;
+    return status == Team::SetupStatus::kOk;
+}
+
+// The key never leaves the device.
+void Exchange::ShowTeam() {
+    reply_.Put(team_->Own());
+    reply_.Put(team_->Count());
+    reply_.Put(team_->ConfirmedBy());
+    reply_.Put(static_cast<std::uint8_t>(team_->Time()));
+    for (std::uint8_t number = 1; number <= team_->Count(); ++number) {
+        const TeamRow row = team_->Row(number);
+        reply_.Put(static_cast<std::uint8_t>((row.was_heard ? kWasHeard : 0U) |
+                                             (row.has_position ? kHasPosition : 0U)));
+        reply_.Put(static_cast<std::uint8_t>(row.sos));
+        reply_.Put(row.heard_ago);
+        reply_.Put(row.age);
+        reply_.Put(static_cast<std::uint32_t>(row.position.latitude));
+        reply_.Put(static_cast<std::uint32_t>(row.position.longitude));
+        std::uint8_t length = 0;
+        while (row.name[length] != '\0') {
+            ++length;
+        }
+        reply_.Put(length);
+        for (std::uint8_t i = 0; i < length; ++i) {
+            reply_.Put(static_cast<std::uint8_t>(row.name[i]));
+        }
+    }
 }
 
 void Exchange::Hello() {

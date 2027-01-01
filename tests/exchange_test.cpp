@@ -433,7 +433,7 @@ TEST_F(UsbExchange, TT13_AnyMessageDoesNoHarm) {
         for (auto& byte : data) {
             byte = random() % 2 == 0 ? std::uint8_t{0} : static_cast<std::uint8_t>(random());
         }
-        computer.Ask(static_cast<Ask>(random() % 9), data);
+        computer.Ask(static_cast<Ask>(random() % 11), data);
     }
     ASSERT_NO_FATAL_FAILURE(PowerOn());
     EXPECT_TRUE(computer.Ask(Ask::kHello));

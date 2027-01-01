@@ -8,6 +8,7 @@
 #include "team_tracker/frame.hpp"
 #include "team_tracker/guide.hpp"
 #include "team_tracker/safe_store.hpp"
+#include "team_tracker/team.hpp"
 #include "team_tracker/tracker.hpp"
 
 namespace team_tracker {
@@ -21,6 +22,8 @@ enum class Ask : std::uint8_t {
     kRoutePart = 5,
     kEndWalk = 6,
     kEraseWalks = 7,
+    kSetUpTeam = 8,
+    kTeam = 9,
 };
 
 enum class Refusal : std::uint8_t {
@@ -30,9 +33,10 @@ enum class Refusal : std::uint8_t {
     kTooLong = 4,   // the route does not fit
     kDamaged = 5,   // what arrived is not what was announced. Begin again
     kNoRoute = 6,   // it can't be read as a route. The one before is still there
+    kNoTeam = 7,    // it can't be read as a team. The one before is still there
 };
 
-// Routes in and walks out, over the USB cable (TT-13). The computer asks and the device answers, one
+// Routes in and walks out, over the USB cable (TT-13), and the team with its positions (TT-01). The computer asks and the device answers, one
 // message at a time. Each question can be asked again, so a pulled cable needs no clean-up: the
 // computer goes on with the next slot, or the next byte, that it misses.
 class Exchange {
@@ -44,10 +48,15 @@ public:
     // cable is out, and a new walk starts by itself.
     static constexpr std::uint32_t kQuiet = 60;
 
-    // All of them must outlive the exchange.
+    // All of them must outlive the exchange. Without a team, questions about it are refused.
     Exchange(UsbLink& link, Tracker& tracker, Guide& guide, SafeStore& routes,
-             std::uint64_t device_id)
-        : link_(link), tracker_(tracker), guide_(guide), routes_(routes), device_id_(device_id) {}
+             std::uint64_t device_id, Team* team = nullptr)
+        : link_(link),
+          tracker_(tracker),
+          guide_(guide),
+          routes_(routes),
+          device_id_(device_id),
+          team_(team) {}
 
     // Call after Tracker::Boot. Loads the stored route and follows it, if there is one.
     RouteStatus Boot();
@@ -82,6 +91,8 @@ private:
     void Answer();
     bool Fill(const Question& question, Refusal& refusal);
     void Hello();
+    bool SetUpTeam(const Question& question, Refusal& refusal);
+    void ShowTeam();
     bool Walks(std::uint32_t from);
     bool Slots(std::uint32_t from, std::uint32_t to);
     bool BeginRoute(std::uint32_t size, std::uint32_t crc, Refusal& refusal);
@@ -96,6 +107,7 @@ private:
     Guide& guide_;
     SafeStore& routes_;
     std::uint64_t device_id_;
+    Team* team_;
     FrameReader reader_;
     Reply reply_;
     // Where the last reply with slots ended, so that the next one need not search from the start.

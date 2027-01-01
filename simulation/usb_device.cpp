@@ -3,6 +3,8 @@
 // tested against it.
 //
 // Usage: usb_device <seconds to walk first> [<bytes after which the cable is pulled, each time>]
+//                   [team]
+// With `team` it has walked with two teammates (TT-01).
 #include <fcntl.h>
 #include <poll.h>
 #include <stdlib.h>
@@ -13,8 +15,12 @@
 #include <cstdlib>
 #include <memory>
 
+#include <string>
+
+#include "device_kit/psa_aes_gcm.hpp"
 #include "sha256_host.hpp"
 #include "simulated_flash.hpp"
+#include "simulated_team.hpp"
 #include "simulated_walk.hpp"
 #include "team_tracker/exchange.hpp"
 
@@ -106,7 +112,23 @@ int main(int count, char** arguments) {
     SimulatedFlash log(128 * device_kit::kSectorSize, 1);
     SimulatedFlash numbers(2 * device_kit::kSectorSize, 2);
     SimulatedFlash route_flash(18 * device_kit::kSectorSize, 3);
-    SimulatedWalk walk(1);
+    SimulatedTeam team(1);
+    const bool has_team = count > 3 && std::string(arguments[3]) == "team";
+    device_kit::RadioKey key{1, 2, 3};
+    for (std::uint8_t i = 0; i < 3; ++i) {
+        team.members.push_back(std::make_unique<SimulatedMember>(
+            team.net, team.net.AddRadio(), 1 + i, Parts{true, false, false, true, true, true},
+            HostSha256, device_kit::PsaAes256Gcm()));
+        SimulatedMember& member = *team.members.back();
+        member.walk.StartAt(200.0 * i);
+        const auto setup =
+            SetupMessage(static_cast<std::uint8_t>(i + 1), key, {"Anna", "Bram", "Cleo"});
+        if (!member.SwitchOn() || (has_team && member.Team().SetUp(setup.data(), setup.size()) !=
+                                                   Team::SetupStatus::kOk)) {
+            return 1;
+        }
+    }
+    SimulatedWalk& walk = team.members[0]->walk;
     SimulatedGps gps(walk);
     SimulatedClock clock(walk);
     TrackerDevices devices{clock, log};
@@ -116,13 +138,13 @@ int main(int count, char** arguments) {
     const auto guide = std::make_unique<Guide>();
     SafeStore routes(route_flash);
     Terminal terminal(static_cast<std::size_t>(pull_after));
-    Exchange exchange(terminal, tracker, *guide, routes, kDevice);
+    Exchange exchange(terminal, tracker, *guide, routes, kDevice, &team.members[0]->Team());
     if (tracker.Boot() != RecordStatus::kOk) {
         return 1;
     }
     exchange.Boot();
     for (int second = 0; second < seconds; ++second) {
-        walk.AdvanceSecond();
+        team.Advance(1);
         tracker.Second();
     }
     std::printf("%s\n", terminal.Name());
