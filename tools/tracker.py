@@ -270,14 +270,27 @@ def points_of(walk: bytes) -> list[Point]:
     return out
 
 
+def saved_places(walk: bytes) -> list[tuple[float, float]]:
+    """The places that the walker saved on the way."""
+    out = []
+    for at in range(0, len(walk), SLOT):
+        if walk[at] == 0x7A and walk[at + 1] == 0x14:
+            latitude, longitude = struct.unpack("<ii", walk[at + 8 : at + 16])
+            out.append((latitude / 1e6, longitude / 1e6))
+    return out
+
+
 def iso(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def to_gpx(points: list[Point], name: str) -> str:
+def to_gpx(points: list[Point], name: str, saved: list[tuple[float, float]]) -> str:
     gpx = ET.Element(
         "gpx", version="1.1", creator="team tracker", xmlns="http://www.topografix.com/GPX/1/1"
     )
+    for number, (latitude, longitude) in enumerate(saved, 1):
+        place = ET.SubElement(gpx, "wpt", lat=f"{latitude:.6f}", lon=f"{longitude:.6f}")
+        ET.SubElement(place, "name").text = f"Point {number}"
     track = ET.SubElement(gpx, "trk")
     ET.SubElement(track, "name").text = name
     segment: Optional[ET.Element] = None
@@ -395,7 +408,8 @@ def copy_walks(tracker: Tracker, folder: Path, erase: bool, end: bool) -> list[P
             print(f"Walk {walk.number} was copied before: {path}")
         else:
             part = path.with_suffix(".part")
-            part.write_text(to_gpx(points, f"Walk {walk.number}"), encoding="utf-8")
+            text = to_gpx(points, f"Walk {walk.number}", saved_places(data))
+            part.write_text(text, encoding="utf-8")
             part.replace(path)
             print(f"Walk {walk.number}, {len(points)} points: {path}")
         files.append(path)

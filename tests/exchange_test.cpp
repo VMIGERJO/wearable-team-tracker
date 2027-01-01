@@ -162,6 +162,28 @@ TEST_F(UsbExchange, TT13_TheRouteGoesOnAfterAPulledCable) {
     }
 }
 
+// A computer that missed a reply sends the same part again, also when it was the last one.
+TEST_F(UsbExchange, TT13_APartOfARouteThatComesTwiceIsStoredOnce) {
+    const std::string text = RouteFile("loop.json");
+    const auto size = static_cast<std::uint32_t>(text.size());
+    const auto send = [&](std::uint32_t from, std::uint32_t to) {
+        Bytes part;
+        PutNumber32(part, from);
+        part.insert(part.end(), text.begin() + from, text.begin() + to);
+        return computer.Ask(Ask::kRoutePart, part);
+    };
+    ASSERT_TRUE(computer.Ask(Ask::kBeginRoute, size,
+                             Crc32(reinterpret_cast<const std::uint8_t*>(text.data()), size)));
+    for (const std::uint32_t from : {0U, 0U, 400U, 400U}) {
+        const std::uint32_t to = from == 0 ? 400U : size;
+        const auto reply = send(from, to);
+        ASSERT_TRUE(reply) << from;
+        EXPECT_EQ(Number32(*reply, 0), to);
+    }
+    EXPECT_TRUE(guide->HasRoute());
+    EXPECT_EQ(routes->Size(), size);
+}
+
 TEST_F(UsbExchange, TT13_ARouteThatIsNoneLeavesTheOldOne) {
     ASSERT_TRUE(computer.SendRoute(RouteFile("loop.json")));
     const float length = guide->Followed().line.Length();
@@ -280,6 +302,23 @@ TEST_F(UsbExchange, TT13_ErasesOnlyWhatTheComputerSaw) {
     ASSERT_TRUE(Erase(1));
     EXPECT_TRUE(computer.Walks().empty());
     EXPECT_EQ(tracker->UsedSlots(), 0U);
+}
+
+TEST_F(UsbExchange, TT13_ReadsTheNewWalkAfterAnErase) {
+    ASSERT_NO_FATAL_FAILURE(Seconds(200));
+    ASSERT_TRUE(computer.Ask(Ask::kEndWalk, 1));
+    std::uint32_t next = 0;
+    Bytes copied;
+    ASSERT_TRUE(computer.CopyWalk(computer.Walks().at(0), next, copied));
+    ASSERT_TRUE(Erase(1));
+    // Longer than the first one, and asked from behind the place where that one ended.
+    ASSERT_NO_FATAL_FAILURE(Seconds(600));
+    ASSERT_EQ(tracker->EndWalk(), RecordStatus::kOk);
+    const Bytes stored = Stored(2);
+    const auto reply = computer.Ask(Ask::kSlots, 40, 42);
+    ASSERT_TRUE(reply);
+    EXPECT_EQ(Bytes(reply->begin() + 4, reply->end()),
+              Bytes(stored.begin() + 40 * 32, stored.begin() + 42 * 32));
 }
 
 TEST_F(UsbExchange, TT13_ANewWalkStartsWhenTheCableIsOut) {

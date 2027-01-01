@@ -61,7 +61,7 @@ After a walk was ended over USB, a new one starts when no message has come for 6
 
 ## Storing a walk once
 
-The computer gives each walk an identity: the SHA-256 of the device number and all its slots. The same walk always gets the same one, so a second copy changes nothing.
+The computer gives each walk an identity: the SHA-256 of the device number and all its slots. The same walk always gets the same one, so a second copy changes nothing. The routes app uses the first 16 bytes as an id, and the Python tool the first 4 in the name of the file.
 
 ## Known limits
 

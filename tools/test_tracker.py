@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -102,6 +103,13 @@ class Alone(unittest.TestCase):
         for size in (1, 249, 250, 251, 254, 255, 509, 1100):
             for message in (bytes(size), b"\x01" * size, bytes(i % 256 for i in range(size))):
                 self.assertEqual(tool.unpack(tool.pack(message)[1:-1]), message)
+
+    def test_tt13_saved_places_are_in_the_file(self) -> None:
+        slot = bytes([0x7A, 0x14, 0x20, 1]) + struct.pack("<Iii", 1, 51_500_000, -3_000_000)
+        saved = tool.saved_places(bytes(32) + slot.ljust(32, b"\0"))
+        self.assertEqual(saved, [(51.5, -3.0)])
+        place = ET.fromstring(tool.to_gpx([], "Walk 1", saved)).find("g:wpt", NAMESPACE)
+        self.assertEqual(place.attrib, {"lat": "51.500000", "lon": "-3.000000"})
 
     def test_tt13_a_shortened_route_stays_close(self) -> None:
         _, points = tool.read_gpx(gpx_route(3000))
