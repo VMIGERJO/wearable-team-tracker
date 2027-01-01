@@ -12,24 +12,39 @@ std::size_t SimulatedNet::AddRadio() {
     return radios_.size() - 1;
 }
 
-bool SimulatedNet::Reaches(std::size_t from, std::size_t to) const {
-    const RadioState& a = radios_.at(from);
+double SimulatedNet::Margin(const Transmission& transmission, std::size_t to) const {
+    constexpr double kLossPerTenfold = 35;
+    constexpr double kPerStep = 2.6;  // from the datasheet of the SX1262: 13 dB from factor 7 to 12
+    const RadioState& a = radios_.at(transmission.from);
     const RadioState& b = radios_.at(to);
-    return !a.is_blocked && !b.is_blocked &&
-           std::hypot(a.place.east - b.place.east, a.place.north - b.place.north) <= range_;
+    const double distance =
+        std::max(1.0, std::hypot(a.place.east - b.place.east, a.place.north - b.place.north));
+    const team_tracker::RadioSetting& usual = team_tracker::kRadioSettings[0];
+    return transmission.setting.power_dbm - usual.power_dbm +
+           kPerStep * (transmission.setting.lora.spreading_factor - usual.lora.spreading_factor) +
+           kLossPerTenfold * std::log10(range_ / distance);
+}
+
+void SimulatedNet::Use(std::size_t radio, const team_tracker::RadioSetting& setting) {
+    radios_.at(radio).setting = setting;
+    radios_.at(radio).setting_since = now_;
 }
 
 bool SimulatedNet::Send(std::size_t radio, const device_kit::Message& message) {
-    sent_.push_back(
-        {radio, now_, now_ + device_kit::AirtimeMicros(lora_, message.size), message});
+    const team_tracker::RadioSetting& setting = radios_.at(radio).setting;
+    in_the_air_.push_back(sent_.size());
+    sent_.push_back({radio, now_, now_ + device_kit::AirtimeMicros(setting.lora, message.size),
+                     message, setting});
     return true;
 }
 
 void SimulatedNet::Advance(std::uint64_t micros) {
     now_ += micros;
-    // All messages are equally long, so they end in the order in which they began.
-    for (; done_ < sent_.size() && sent_[done_].end <= now_; ++done_) {
-        const Transmission& transmission = sent_[done_];
+    const auto finish = [this](std::size_t number) {
+        const Transmission& transmission = sent_[number];
+        if (transmission.end > now_) {
+            return false;
+        }
         for (std::size_t radio = 0; radio < radios_.size(); ++radio) {
             if (radio == transmission.from) {
                 continue;
@@ -43,11 +58,28 @@ void SimulatedNet::Advance(std::uint64_t micros) {
                 on_fate(transmission, radio, fate);
             }
         }
-    }
+        return true;
+    };
+    in_the_air_.erase(std::remove_if(in_the_air_.begin(), in_the_air_.end(), finish),
+                      in_the_air_.end());
 }
 
 SimulatedNet::Fate SimulatedNet::FateOf(const Transmission& transmission, std::size_t radio) {
-    if (!Reaches(transmission.from, radio)) {
+    const auto same = [](const team_tracker::RadioSetting& a, const team_tracker::RadioSetting& b) {
+        return a.frequency_hz == b.frequency_hz &&
+               a.lora.spreading_factor == b.lora.spreading_factor;
+    };
+    const RadioState& receiver = radios_.at(radio);
+    const auto is_blocked = [this](std::size_t number) { return radios_.at(number).is_blocked; };
+    if (is_blocked(radio) || is_blocked(transmission.from)) {
+        return Fate::kTooFar;
+    }
+    if (!same(receiver.setting, transmission.setting) ||
+        receiver.setting_since > transmission.start) {
+        return Fate::kOtherSetting;
+    }
+    const double fading = fading_ > 0 ? fading_ * noise_.Normal() : 0;
+    if (Margin(transmission, radio) + fading < 0) {
         return Fate::kTooFar;
     }
     // No message lasts a second, so only the last few can overlap.
@@ -62,7 +94,9 @@ SimulatedNet::Fate SimulatedNet::FateOf(const Transmission& transmission, std::s
         if (other->from == radio) {
             return Fate::kBusy;
         }
-        if (Reaches(other->from, radio)) {
+        // Messages with different spreading factors hardly disturb each other.
+        if (same(other->setting, transmission.setting) && !is_blocked(other->from) &&
+            Margin(*other, radio) >= 0) {
             return Fate::kCollided;
         }
     }
@@ -87,14 +121,15 @@ void SimulatedNet::Intrude(const device_kit::Message& message) {
     }
 }
 
-std::uint64_t SimulatedNet::BusiestHour(std::size_t radio) const {
+std::uint64_t SimulatedNet::BusiestHour(std::size_t radio, team_tracker::Band band) const {
     // An hour can only be the busiest if it ends together with a transmission.
     std::uint64_t busiest = 0;
     for (const Transmission& last : sent_) {
         std::uint64_t sum = 0;
         for (const Transmission& one : sent_) {
             const std::uint64_t from = last.end > kHour ? last.end - kHour : 0;
-            if (last.from == radio && one.from == radio && one.end <= last.end && one.end > from) {
+            if (last.from == radio && one.from == radio && last.setting.band == band &&
+                one.setting.band == band && one.end <= last.end && one.end > from) {
                 sum += one.end - std::max(one.start, from);
             }
         }

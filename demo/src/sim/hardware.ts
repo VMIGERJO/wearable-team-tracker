@@ -38,7 +38,11 @@ interface HardwareExports {
   radio_receive: () => number;
   block_radio: (blocked: number) => void;
   repeat_message: () => number;
-  airtime_used: () => number;
+  airtime_used: (band: number) => number;
+  radio_use: (frequency: number, power: number, factor: number) => void;
+  weaken_signals: (weak: number) => void;
+  mates_with_route: () => number;
+  forget_routes: () => void;
   press_sos: (down: number) => void;
   sos_down: () => number;
   call_of: (number: number, calling: number) => void;
@@ -116,7 +120,13 @@ interface DeviceExports {
   team_sos: () => number;
   team_confirmed_by: () => number;
   team_sent: () => number;
-  team_saved: () => number;
+  team_setting: () => number;
+  team_next_setting: () => number;
+  share_route: () => number;
+  is_sharing: () => number;
+  shared_pieces: () => number;
+  pieces_to_share: () => number;
+  pieces_needed: () => number;
   team_repeated: () => number;
   team_read: (number: number) => number;
   row_name: () => number;
@@ -126,6 +136,13 @@ interface DeviceExports {
   row_distance: () => number;
   row_direction: () => number;
   row_sos: () => number;
+  row_direct: () => number;
+  row_repaired: () => number;
+  row_missing: () => number;
+  trail_read: (number: number) => number;
+  trail_latitude: (point: number) => number;
+  trail_longitude: (point: number) => number;
+  trail_repaired: (point: number) => number;
   has_position: () => number;
   latitude: () => number;
   longitude: () => number;
@@ -202,9 +219,19 @@ export class Hardware {
   repeatMessage(): boolean {
     return this.#exports.repeat_message() !== 0;
   }
-  /** Seconds that the radio of the visitor was sending in the last hour. */
-  get airtimeUsed(): number {
-    return this.#exports.airtime_used();
+  /** Seconds that the radio of the visitor was sending in the last hour, in each band. */
+  get airtimeUsed(): [usual: number, strong: number] {
+    return [this.#exports.airtime_used(0), this.#exports.airtime_used(1)];
+  }
+  weakenSignals(weak: boolean): void {
+    this.#exports.weaken_signals(Number(weak));
+  }
+  /** How many teammates have the whole route that came by radio. */
+  get matesWithRoute(): number {
+    return this.#exports.mates_with_route();
+  }
+  forgetRoutes(): void {
+    this.#exports.forget_routes();
   }
   pressSos(down: boolean): void {
     this.#exports.press_sos(Number(down));
@@ -312,6 +339,7 @@ export class Hardware {
         inDevice(address, size).set(transfer(size));
         return size;
       },
+      radio_use: chip.radio_use,
       sos_down: chip.sos_down,
       micros: chip.micros,
       pulse_read: (at: number) => {
@@ -427,7 +455,14 @@ export class Device {
       confirmedBy: mates.find(({ number }) => number === confirmedBy)?.name,
       sent: device.team_sent(),
       repeated: device.team_repeated(),
-      saved: device.team_saved(),
+      setting: device.team_setting(),
+      nextSetting: device.team_next_setting(),
+      sharing: {
+        active: device.is_sharing() !== 0,
+        sent: device.shared_pieces(),
+        count: device.pieces_to_share(),
+        needed: device.pieces_needed(),
+      },
     };
   }
   /** One line of the list of teammates. */
@@ -447,7 +482,20 @@ export class Device {
       distance: flags & 4 ? device.row_distance() : undefined,
       direction: device.row_direction(),
       sos: sosStates[device.row_sos()] ?? "none",
+      positions: {
+        direct: device.row_direct(),
+        repaired: device.row_repaired(),
+        missing: device.row_missing(),
+      },
+      trail: Array.from({ length: device.trail_read(number) }, (_, i) => ({
+        place: this.#hardware.toPlace(device.trail_latitude(i), device.trail_longitude(i)),
+        repaired: device.trail_repaired(i) !== 0,
+      })),
     };
+  }
+  /** Sends the stored route to everyone. Returns false if that cannot be done. */
+  shareRoute(): boolean {
+    return this.#exports.share_route() !== 0;
   }
   /** A C++ text, which ends at a zero. */
   #text(address: number): string {

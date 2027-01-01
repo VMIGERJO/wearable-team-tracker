@@ -51,6 +51,21 @@ const parts: DemoPart[] = [
     text: "Seven invented walkers, whose trackers run the same code",
     kind: "stand-in",
   },
+  {
+    name: "Radio settings",
+    text: "The team changes together when messages get lost",
+    kind: "real",
+  },
+  {
+    name: "Repair data",
+    text: "Each message also has the two positions before it",
+    kind: "real",
+  },
+  {
+    name: "Route by radio",
+    text: "In pieces, with spare ones for what gets lost",
+    kind: "real",
+  },
   { name: "Radio", text: "Reaches 3 km, and loses messages that collide", kind: "stand-in" },
   {
     name: "Position without GPS",

@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <memory>
 #include <set>
 
@@ -220,10 +221,119 @@ TEST(TeamMessage, TT01_ImpossibleValuesAreRefused) {
     EXPECT_FALSE(Decode(bytes, read));
 }
 
+// TT-06
+
+TEST(TeamMessage, TT06_CarriesTheTwoPositionsBeforeThisOne) {
+    TeamMessage message = Example();
+    message.sequence = 250;
+    const auto [latitude, longitude] = message.position;
+    message.earlier[0] = {true, {latitude - 6'400, longitude + 9'960}, 50};
+    message.earlier[1] = {true, {latitude - 204'700, longitude + 204'700}, 510};
+    TeamMessage read;
+    ASSERT_TRUE(Decode(Encode(message), read));
+    EXPECT_EQ(read.sequence, 250);
+    for (std::size_t i = 0; i < 2; ++i) {
+        ASSERT_TRUE(read.earlier[i].is_known);
+        const Position& sent = message.earlier[i].position;
+        EXPECT_LE(std::abs(read.earlier[i].position.latitude - sent.latitude), 50);
+        EXPECT_LE(std::abs(read.earlier[i].position.longitude - sent.longitude), 50);
+        EXPECT_EQ(read.earlier[i].older, message.earlier[i].older);
+    }
+}
+
+TEST(TeamMessage, TT06_AnEarlierPositionThatDoesNotFitIsLeftOut) {
+    TeamMessage read;
+    for (const int wrong : {0, 1, 2, 3}) {
+        TeamMessage message = Example();
+        message.earlier[0] = {true, message.position, 10};
+        message.earlier[0].position.latitude += wrong == 0 ? 204'800 : 0;
+        message.earlier[0].position.longitude -= wrong == 1 ? 204'800 : 0;
+        message.earlier[0].older = wrong == 2 ? 512 : 10;
+        message.earlier[0].is_known = wrong != 3;
+        ASSERT_TRUE(Decode(Encode(message), read));
+        EXPECT_FALSE(read.earlier[0].is_known) << wrong;
+    }
+}
+
+// TT-05
+
+TEST(TeamMessage, TT05_CarriesTheChoiceAndTheRound) {
+    TeamMessage message = Example();
+    message.agreed = {201, kFarSetting};
+    message.misses_some = true;
+    message.round = 23;
+    TeamMessage read;
+    ASSERT_TRUE(Decode(Encode(message), read));
+    EXPECT_EQ(read.agreed, message.agreed);
+    EXPECT_TRUE(read.misses_some);
+    EXPECT_EQ(read.round, 23);
+    message.round = 24;
+    EXPECT_FALSE(Decode(Encode(message), read));
+    message.round = 0;
+    message.agreed.setting = kRouteSetting;
+    EXPECT_FALSE(Decode(Encode(message), read));
+}
+
+// TT-07
+
+RoutePiece ExamplePiece() {
+    RoutePiece piece;
+    piece.to = 3;
+    piece.index = 8;
+    piece.size = 1000;
+    piece.crc = 0x12345678;
+    for (std::size_t i = 0; i < piece.bytes.size(); ++i) {
+        piece.bytes[i] = static_cast<std::uint8_t>(i);
+    }
+    return piece;
+}
+
+TEST_F(Sealed, TT07_APieceIsSealedLikeAPosition) {
+    Message sealed;
+    ASSERT_TRUE(sender.seal->Seal(1, ExamplePiece(), sealed));
+    EXPECT_EQ(sealed.size, kPieceMessageSize);
+    EXPECT_TRUE(TeamSeal::IsPiece(sealed));
+    EXPECT_FALSE(TeamSeal::IsPiece(Seal()));
+    std::uint8_t from = 0;
+    RoutePiece read;
+    Message changed = sealed;
+    changed.bytes[100] ^= 1U;
+    EXPECT_EQ(receiver.seal->Open(2, changed, from, read), Result::kNotOurs);
+    ASSERT_EQ(receiver.seal->Open(2, sealed, from, read), Result::kOk);
+    EXPECT_EQ(from, 1);
+    EXPECT_EQ(read.to, 3);
+    EXPECT_EQ(read.index, 8);
+    EXPECT_EQ(read.size, 1000);
+    EXPECT_EQ(read.crc, 0x12345678U);
+    EXPECT_EQ(read.bytes, ExamplePiece().bytes);
+    EXPECT_EQ(receiver.seal->Open(2, sealed, from, read), Result::kRepeated);
+}
+
+TEST(RoutePiece, TT07_ImpossibleValuesAreRefused) {
+    RoutePiece read;
+    EXPECT_TRUE(Decode(Encode(ExamplePiece()), read));
+    RoutePiece piece = ExamplePiece();
+    piece.to = 10;
+    EXPECT_FALSE(Decode(Encode(piece), read));
+    piece = ExamplePiece();
+    piece.size = 0;
+    EXPECT_FALSE(Decode(Encode(piece), read));
+    piece.size = kMostShared + 1;
+    EXPECT_FALSE(Decode(Encode(piece), read));
+    piece = ExamplePiece();
+    piece.index = 7 + 6;  // seven pieces and six spare ones
+    EXPECT_FALSE(Decode(Encode(piece), read));
+}
+
 // The numbers in docs/team.md.
-TEST(TeamMessage, TT03_TakesAQuarterOfASecond) {
-    EXPECT_EQ(kTeamMessageSize, 39U);
-    EXPECT_EQ(device_kit::AirtimeMicros(kTeamRadio, kTeamMessageSize), 267'264U);
+TEST(TeamMessage, TT03_TakesAThirdOfASecond) {
+    EXPECT_EQ(kTeamMessageSize, 50U);
+    EXPECT_EQ(device_kit::AirtimeMicros(kRadioSettings[kUsualSetting].lora, kTeamMessageSize),
+              328'704U);
+    EXPECT_EQ(device_kit::AirtimeMicros(kRadioSettings[kFarSetting].lora, kTeamMessageSize),
+              616'448U);
+    EXPECT_EQ(device_kit::AirtimeMicros(kRadioSettings[kRouteSetting].lora, kPieceMessageSize),
+              307'456U);
 }
 
 }  // namespace

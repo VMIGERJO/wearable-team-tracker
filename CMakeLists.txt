@@ -41,11 +41,14 @@ add_library(team_tracker_core STATIC
   core/src/jump_check.cpp
   core/src/line.cpp
   core/src/position.cpp
+  core/src/radio_choice.cpp
   core/src/route.cpp
   core/src/route_follower.cpp
+  core/src/route_share.cpp
   core/src/safe_store.cpp
   core/src/slot_clock.cpp
   core/src/sos_button.cpp
+  core/src/spare_pieces.cpp
   core/src/step_counter.cpp
   core/src/team.cpp
   core/src/team_memory.cpp
@@ -84,14 +87,18 @@ foreach(BOARD_FILE ${BOARDS})
     tests/no_chip_calls_test.cpp
     tests/parts_test.cpp
     tests/position_test.cpp
+    tests/radio_choice_test.cpp
     tests/route_follower_test.cpp
+    tests/route_share_test.cpp
     tests/route_test.cpp
     tests/safe_store_test.cpp
     tests/simulated_walk_test.cpp
     tests/slot_clock_test.cpp
     tests/sos_button_test.cpp
+    tests/spare_pieces_test.cpp
     tests/step_counter_test.cpp
     tests/team_exchange_test.cpp
+    tests/team_losses_test.cpp
     tests/team_memory_test.cpp
     tests/team_message_test.cpp
     tests/team_setup_test.cpp
@@ -111,3 +118,9 @@ endforeach()
 # A simulated tracker that the Python tool talks to (TT-13, TT-01).
 add_executable(usb_device simulation/usb_device.cpp)
 target_link_libraries(usb_device PRIVATE team_tracker_simulation device_kit_testing device_kit_psa)
+
+# Prints the table in docs/test-report-m5.md: a team that changes its radio setting, and teams that
+# keep one (TT-05, TT-06).
+add_executable(compare_settings simulation/compare_settings.cpp)
+target_link_libraries(compare_settings PRIVATE
+  team_tracker_simulation device_kit_testing device_kit_psa)

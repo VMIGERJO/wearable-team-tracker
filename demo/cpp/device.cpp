@@ -36,6 +36,9 @@ FROM_BOARD(team_flash_erase) bool team_flash_erase(std::uint32_t offset);
 FROM_BOARD(radio_send) void radio_send(const std::uint8_t* data, std::uint32_t size);
 // Returns the size of a message that arrived, or 0.
 FROM_BOARD(radio_receive) std::uint32_t radio_receive(std::uint8_t* data);
+// The device code chose another setting.
+FROM_BOARD(radio_use)
+void radio_use(std::uint32_t frequency, std::int32_t power, std::uint32_t spreading_factor);
 FROM_BOARD(sos_down) bool sos_down();
 // Microseconds since power-on.
 FROM_BOARD(micros) double micros();
@@ -156,7 +159,7 @@ private:
     std::uint32_t start_;
 };
 
-class LoraRadio : public device_kit::Radio {
+class LoraRadio : public TeamRadio {
 public:
     bool Send(const device_kit::Message& message) override {
         radio_send(message.bytes.data(), message.size);
@@ -165,6 +168,10 @@ public:
     bool Receive(device_kit::Message& message, std::uint32_t) override {
         message.size = radio_receive(message.bytes.data());
         return message.size > 0;
+    }
+    bool Use(const RadioSetting& setting) override {
+        radio_use(setting.frequency_hz, setting.power_dbm, setting.lora.spreading_factor);
+        return true;
     }
 };
 
@@ -220,6 +227,7 @@ MicroClock micro_clock;
 GpsPulse pulse;
 std::optional<Team> team;
 TeamRow row;
+std::array<TrailPoint, Team::kTrailPoints> trail;
 
 void Report(const TrackPart& part, std::uint32_t slot) {
     on_part(slot, part.time, part.clock_was_set, part.count, part.steps,
@@ -342,8 +350,15 @@ TO_PAGE(team_count) std::uint32_t team_count() { return team->Count(); }
 TO_PAGE(team_sos) std::uint32_t team_sos() { return static_cast<std::uint32_t>(team->Sos()); }
 TO_PAGE(team_confirmed_by) std::uint32_t team_confirmed_by() { return team->ConfirmedBy(); }
 TO_PAGE(team_sent) std::uint32_t team_sent() { return team->Sent(); }
-// How many messages fit in the airtime that is saved up.
-TO_PAGE(team_saved) std::uint32_t team_saved() { return team->SavedAirtime() / team->Airtime(); }
+// The radio setting of this moment, and the one after the next common rounds.
+TO_PAGE(team_setting) std::uint32_t team_setting() { return team->Setting(); }
+TO_PAGE(team_next_setting) std::uint32_t team_next_setting() { return team->NextSetting(); }
+// Sends the stored route to everyone in the team.
+TO_PAGE(share_route) int share_route() { return team->ShareRoute(routes, kEveryone); }
+TO_PAGE(is_sharing) int is_sharing() { return team->Sharing().IsSending(); }
+TO_PAGE(shared_pieces) std::uint32_t shared_pieces() { return team->Sharing().Sent(); }
+TO_PAGE(pieces_to_share) std::uint32_t pieces_to_share() { return team->Sharing().Count(); }
+TO_PAGE(pieces_needed) std::uint32_t pieces_needed() { return team->Sharing().Needed(); }
 TO_PAGE(team_repeated) std::uint32_t team_repeated() {
     return team->Refused(TeamSeal::Result::kRepeated);
 }
@@ -360,6 +375,21 @@ TO_PAGE(row_age) std::uint32_t row_age() { return row.age; }
 TO_PAGE(row_distance) float row_distance() { return row.distance; }
 TO_PAGE(row_direction) float row_direction() { return row.direction; }
 TO_PAGE(row_sos) std::uint32_t row_sos() { return static_cast<std::uint32_t>(row.sos); }
+
+TO_PAGE(row_direct) std::uint32_t row_direct() { return row.direct; }
+TO_PAGE(row_repaired) std::uint32_t row_repaired() { return row.repaired; }
+TO_PAGE(row_missing) std::uint32_t row_missing() { return row.missing; }
+// Where a teammate was before. Call this before the functions below it.
+TO_PAGE(trail_read) std::uint32_t trail_read(std::uint32_t number) {
+    return team->Trail(static_cast<std::uint8_t>(number), trail);
+}
+TO_PAGE(trail_latitude) std::int32_t trail_latitude(std::uint32_t i) {
+    return trail[i].position.latitude;
+}
+TO_PAGE(trail_longitude) std::int32_t trail_longitude(std::uint32_t i) {
+    return trail[i].position.longitude;
+}
+TO_PAGE(trail_repaired) int trail_repaired(std::uint32_t i) { return trail[i].is_repaired; }
 
 TO_PAGE(has_position) int has_position() { return tracker->Here().has_position; }
 TO_PAGE(latitude) std::int32_t latitude() { return tracker->Here().position.latitude; }

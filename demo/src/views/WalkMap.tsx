@@ -83,7 +83,43 @@ function Walker({ state, scale }: { state: Snapshot; scale: number }): Component
   );
 }
 
-function Legend({ close, state }: { close: boolean; state: Snapshot }): ComponentChildren {
+/** Where the teammates were before. */
+function Trails({ state }: { state: Snapshot }): ComponentChildren {
+  const points = state.team.mates.flatMap(({ trail }) => trail);
+  const dots = (wanted: boolean): string =>
+    points
+      .filter(({ repaired }) => repaired === wanted)
+      .map(({ place }) => dot(place, wanted ? 7 : 4))
+      .join("");
+  return (
+    <>
+      <path className="trail" d={dots(false)} />
+      <path className="repaired" d={dots(true)} />
+    </>
+  );
+}
+
+function Marks(props: { state: Snapshot; trails: boolean | undefined }): ComponentChildren {
+  const { state, trails } = props;
+  return (
+    <>
+      {trails && <Trails state={state} />}
+      {state.team.mates.map(
+        ({ number, name, place, sos }) =>
+          place && (
+            <Mark key={number} x={place.east} y={HEIGHT - place.north} name={name} sos={sos} />
+          ),
+      )}
+    </>
+  );
+}
+
+function Legend(props: {
+  close: boolean;
+  trails: boolean | undefined;
+  state: Snapshot;
+}): ComponentChildren {
+  const { close, trails, state } = props;
   const { line: followed, mode, saved } = state;
   return (
     <ul className="legend">
@@ -96,6 +132,8 @@ function Legend({ close, state }: { close: boolean; state: Snapshot }): Componen
       )}
       {saved.length > 0 && <li className="flag">Saved place</li>}
       {!close && state.team.mates.length > 0 && <li className="mate">Teammate, last heard</li>}
+      {trails && <li className="trail">Where teammates were</li>}
+      {trails && <li className="repaired">The same, from a later message</li>}
       {close && <li className="waiting">Only in memory</li>}
     </ul>
   );
@@ -115,13 +153,14 @@ function MapText({ world }: { world: World }): ComponentChildren {
   );
 }
 
-/** `close` follows the walker, to show the errors of GPS. */
+/** `close` follows the walker, to show the errors of GPS. `trails` shows where teammates were. */
 export function WalkMap(props: {
   state: Snapshot;
   world: World;
   close?: boolean;
+  trails?: boolean;
 }): ComponentChildren {
-  const { state, world, close = false } = props;
+  const { state, world, close = false, trails } = props;
   const { fixes, parts, waiting, real, line: followed, mode, here, saved } = state;
   const track = useMemo(() => trackLines(parts).map(line).join(""), [parts]);
   const target = followed.at(-1);
@@ -161,23 +200,11 @@ export function WalkMap(props: {
           />
         )}
         <path className="flag" d={saved.map(({ place }) => flag(place)).join("")} />
-        {!close &&
-          state.team.mates.map(
-            ({ number, name, place, sos }) =>
-              place && (
-                <Mark
-                  key={number}
-                  x={place.east}
-                  y={HEIGHT - place.north}
-                  name={name}
-                  sos={sos}
-                />
-              ),
-          )}
+        {!close && <Marks state={state} trails={trails} />}
         <Walker state={state} scale={scale} />
         {!close && <MapText world={world} />}
       </svg>
-      <Legend close={close} state={state} />
+      <Legend close={close} trails={trails} state={state} />
     </section>
   );
 }

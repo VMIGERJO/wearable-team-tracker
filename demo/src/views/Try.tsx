@@ -13,6 +13,8 @@ export type ThingName =
   | "mate-sos"
   | "radio"
   | "repeat"
+  | "weak"
+  | "share"
   | "stand"
   | "wrong-turn"
   | "back"
@@ -63,7 +65,7 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
   }),
   "mate-sos": ({ mateCalls }) => ({
     label: mateCalls ? "End Bram's call" : "Let Bram call for help",
-    text: "Shows when it is the turn of Bram's tracker, usually within ten seconds.",
+    text: "Bram's tracker sends the call at its next turn, usually within ten seconds.",
     on: mateCalls,
     run: (walk) => walk.setMateCalls(!mateCalls),
   }),
@@ -72,6 +74,21 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
     text: "The others stay where they were last heard, and their positions get older.",
     on: radioBlocked,
     run: (walk) => walk.setRadioBlocked(!radioBlocked),
+  }),
+  weak: ({ weakSignals }) => ({
+    label: weakSignals ? "Bring the signals back" : "Weaken all signals",
+    text: weakSignals
+      ? "After half an hour without losses the team tries the usual setting again."
+      : "As with hills in between. The team changes to a setting that reaches further.",
+    on: weakSignals,
+    run: (walk) => walk.setWeakSignals(!weakSignals),
+  }),
+  share: ({ team: { sharing }, powered }) => ({
+    label: "Send the route to everyone",
+    text: "One piece every ten seconds, with spare pieces for the ones that get lost.",
+    on: sharing.active,
+    disabled: sharing.active || !powered,
+    run: (walk) => walk.shareRoute(),
   }),
   repeat: ({ repeating, radioBlocked, powered }) => ({
     label: "Repeat an old message",

@@ -95,7 +95,7 @@ public:
     static constexpr std::uint64_t kTick = 50'000;  // microseconds
     static constexpr std::uint64_t kSecond = 1'000'000;
 
-    explicit SimulatedTeam(std::uint32_t seed) : net(team_tracker::kTeamRadio, seed) {}
+    explicit SimulatedTeam(std::uint32_t seed) : net(seed) {}
 
     void Advance(double seconds);
     // One tick of time for the net and the members. Advance does this.

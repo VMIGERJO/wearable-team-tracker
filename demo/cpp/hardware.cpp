@@ -25,6 +25,10 @@ std::optional<SimulatedTeam> team;
 std::uint64_t power_on_at = 0;
 bool is_sos_down = false;
 constexpr std::size_t kTeammates = 7;
+// Metres on the usual setting. Weak signals also differ from one message to the next.
+constexpr double kRange = 3000;
+constexpr double kWeakRange = 450;
+constexpr double kWeakFading = 6;  // decibels
 // The page copies flash data and motion samples through here.
 alignas(4) std::array<std::uint8_t, 512> transfer{};
 
@@ -91,6 +95,33 @@ TO_PAGE(radio_receive) std::uint32_t radio_receive() {
     std::copy_n(message.bytes.begin(), message.size, transfer.begin());
     return message.size;
 }
+TO_PAGE(radio_use)
+void radio_use(std::uint32_t frequency, std::int32_t power, std::uint32_t spreading_factor) {
+    for (const team_tracker::RadioSetting& setting : team_tracker::kRadioSettings) {
+        if (setting.frequency_hz == frequency && setting.power_dbm == power &&
+            setting.lora.spreading_factor == spreading_factor) {
+            team->net.Use(0, setting);
+        }
+    }
+}
+// As if there are hills and houses between everyone.
+TO_PAGE(weaken_signals) void weaken_signals(int weak) {
+    team->net.SetRange(weak != 0 ? kWeakRange : kRange);
+    team->net.SetFading(weak != 0 ? kWeakFading : 0);
+}
+// How many teammates have the whole route that the visitor sent.
+TO_PAGE(mates_with_route) std::uint32_t mates_with_route() {
+    return static_cast<std::uint32_t>(
+        std::count_if(team->members.begin(), team->members.end(), [](const auto& member) {
+            return member->IsOn() && member->Team().Offered().IsComplete();
+        }));
+}
+// Each teammate removes the route, before another try.
+TO_PAGE(forget_routes) void forget_routes() {
+    for (const auto& member : team->members) {
+        member->Team().ForgetOffer();
+    }
+}
 TO_PAGE(block_radio) void block_radio(int blocked) { team->net.Block(0, blocked != 0); }
 // Someone who recorded a message of a teammate sends it again. Takes one that is a while old.
 TO_PAGE(repeat_message) int repeat_message() {
@@ -102,12 +133,14 @@ TO_PAGE(repeat_message) int repeat_message() {
     }
     return 0;
 }
-// The airtime that the visitor's radio used in the last hour, in seconds.
-TO_PAGE(airtime_used) double airtime_used() {
+// The airtime that the visitor's radio used in one band in the last hour, in seconds.
+TO_PAGE(airtime_used) double airtime_used(std::uint32_t band) {
     constexpr std::uint64_t kHour = 3'600'000'000;
     std::uint64_t sum = 0;
     for (const auto& one : team->net.Transmissions()) {
-        sum += one.from == 0 && one.end + kHour > team->net.Now() ? one.end - one.start : 0;
+        const bool counts = one.from == 0 && one.end + kHour > team->net.Now() &&
+                            static_cast<std::uint32_t>(one.setting.band) == band;
+        sum += counts ? one.end - one.start : 0;
     }
     return static_cast<double>(sum) / 1e6;
 }

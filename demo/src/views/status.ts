@@ -1,6 +1,7 @@
 import type { Restart, Snapshot } from "../sim/walk.ts";
 import { ago, walking, wind } from "../shared/format.ts";
 import { needsHelp } from "../shared/teammate.ts";
+import { settings } from "../sim/team.ts";
 import { count, pointsIn, timeOfDay, turnName } from "./format.ts";
 
 const windNames: Record<string, string> = {
@@ -82,6 +83,43 @@ function calling({ team, radioBlocked }: Snapshot): Message | undefined {
     };
   }
   return undefined;
+}
+
+/** Much gets lost between the trackers. */
+function weak({ weakSignals, team }: Snapshot): Message | undefined {
+  if (!weakSignals) return undefined;
+  const { setting, nextSetting } = team;
+  const next = settings[nextSetting]?.name.toLowerCase();
+  if (setting !== nextSetting) {
+    return {
+      title: `Changing to the ${next} setting`,
+      text: "A tracker missed too many messages and proposed this. The others repeat it, and everyone changes at the same moment, within four minutes.",
+      attention: true,
+    };
+  }
+  if (setting === 0) {
+    return {
+      title: "Weak signals",
+      text: "Many messages get lost. A tracker proposes another radio setting when it misses four of the last ten messages of one teammate.",
+      attention: true,
+    };
+  }
+  return {
+    title: `The team uses the ${next} setting`,
+    text: "Open dots on the map are positions whose own message got lost. Each message also has the two positions before it.",
+    attention: false,
+  };
+}
+
+/** A route goes to the others by radio. */
+function sharing({ team, matesWithRoute }: Snapshot): Message | undefined {
+  const { active, sent, count: all, needed } = team.sharing;
+  if (!active) return undefined;
+  return {
+    title: `Sending the route, piece ${Math.min(sent + 1, all)} of ${all}`,
+    text: `${matesWithRoute} of ${team.mates.length} teammates have all of it. Any ${needed} pieces are enough, so a lost one doesn't have to be sent again.`,
+    attention: false,
+  };
 }
 
 /** What goes wrong with the hardware, or was made to go wrong. */
@@ -188,7 +226,14 @@ function repeated({ repeating }: Snapshot): Message | undefined {
 
 /** What matters most at this moment. */
 export function message(state: Snapshot): Message {
-  return trouble(state) ?? repeated(state) ?? guiding(state) ?? following(state);
+  return (
+    trouble(state) ??
+    repeated(state) ??
+    sharing(state) ??
+    weak(state) ??
+    guiding(state) ??
+    following(state)
+  );
 }
 
 function following(state: Snapshot): Message {

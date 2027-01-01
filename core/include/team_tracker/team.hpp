@@ -6,28 +6,27 @@
 
 #include "device_kit/duty_cycle.hpp"
 #include "device_kit/hash.hpp"
-#include "device_kit/lora.hpp"
 #include "device_kit/radio.hpp"
 #include "device_kit/radio_keys.hpp"
 #include "device_kit/sealed_message.hpp"
 #include "team_tracker/devices.hpp"
+#include "team_tracker/radio_choice.hpp"
+#include "team_tracker/route_share.hpp"
 #include "team_tracker/safe_store.hpp"
 #include "team_tracker/slot_clock.hpp"
 #include "team_tracker/sos_button.hpp"
 #include "team_tracker/team_memory.hpp"
 #include "team_tracker/team_message.hpp"
+#include "team_tracker/team_radio.hpp"
 #include "team_tracker/team_setup.hpp"
 #include "team_tracker/track.hpp"
 
 namespace team_tracker {
 
-// The settings that everyone in a team has. Spreading factor 9 is between reach and airtime.
-inline constexpr device_kit::LoraSettings kTeamRadio{};
-
 // The parts of a board that sharing positions needs. A part that the board doesn't have is null.
 struct TeamDevices {
     device_kit::Clock& clock;
-    device_kit::Radio& radio;
+    TeamRadio& radio;
     // Two sectors each: the key, the numbers of the messages, and the names.
     device_kit::FlashDevice& keys;
     device_kit::FlashDevice& memory;
@@ -49,10 +48,23 @@ struct TeamRow {
     float distance = 0.0F;   // metres
     float direction = 0.0F;  // degrees from true north
     SosState sos = SosState::kNone;
+    // Positions of this teammate since this device started (TT-06).
+    std::uint32_t direct = 0;    // in their own message
+    std::uint32_t repaired = 0;  // that message was lost, and a later one had it too
+    std::uint32_t missing = 0;
+};
+
+// Where a teammate was, for the line behind them on the map.
+struct TrailPoint {
+    Position position;
+    std::uint64_t at = 0;  // microseconds on the clock of this device
+    bool is_repaired = false;
 };
 
 // Shares the position with the team, keeps those of the others, and calls for help (TT-01 to
-// TT-04). Messages go out only in the time slot of this device and within the airtime limit.
+// TT-04). Messages go out only in the time slot of this device and within the airtime limit. The
+// team changes its radio setting together when messages get lost (TT-05), and a route can go to
+// the others in pieces (TT-07).
 class Team {
 public:
     // A moving device sends every 50 seconds and a still one every 280, which leaves some room
@@ -63,6 +75,12 @@ public:
     // Since the last message. GPS wanders a few metres for someone who stands still.
     static constexpr float kMovedMetres = 25.0F;
     static constexpr std::uint32_t kMovedSteps = 20;
+    // The first rounds of every 24. Everyone then uses the setting that reaches furthest, and
+    // sends, so that a device that lost the others finds them again (TT-05).
+    static constexpr std::uint8_t kCommonRounds = 2;
+    static constexpr std::size_t kTrailPoints = 8;
+    // Airtime that the pieces of a route leave for calls, in microseconds. About eight calls.
+    static constexpr std::uint32_t kKeptForCalls = 5'000'000;
 
     Team(const TeamDevices& devices, device_kit::Sha256 sha256,
          const device_kit::Aes256Gcm& cipher, std::uint64_t device_id)
@@ -72,8 +90,7 @@ public:
           memory_(devices.memory),
           store_(devices.setup),
           seal_(keys_, memory_, cipher, device_id),
-          airtime_(device_kit::AirtimeMicros(kTeamRadio, kTeamMessageSize)),
-          duty_(device_kit::kDutyCyclePermille, 0) {}
+          duty_{device_kit::DutyCycle(kPermille[0], 0), device_kit::DutyCycle(kPermille[1], 0)} {}
     // The parts point to each other.
     Team(const Team&) = delete;
     Team& operator=(const Team&) = delete;
@@ -99,12 +116,33 @@ public:
     std::uint8_t Count() const { return setup_.count; }
     // `number` is from 1 to Count(). That of this device gives its own last position.
     TeamRow Row(std::uint8_t number) const;
+    // The last positions of a teammate, oldest first. Returns how many there are.
+    std::size_t Trail(std::uint8_t number, std::array<TrailPoint, kTrailPoints>& points) const;
     SosState Sos() const { return sos_; }
     std::uint8_t ConfirmedBy() const { return confirmed_by_; }  // 0 after a restart
     TimeLevel Time() const { return slots_.Level(devices_.clock.NowMicros()); }
 
-    std::uint32_t Airtime() const { return airtime_; }  // of one message, in microseconds
-    std::uint32_t SavedAirtime() { return duty_.SavedMicros(devices_.clock.NowMicros()); }
+    // The index in kRadioSettings that the team uses now, apart from the common rounds.
+    std::uint8_t Setting() const { return is_kept_ ? kept_ : choice_.Current(); }
+    // What it changes to after the next common rounds. The same as Setting() when nothing changes.
+    std::uint8_t NextSetting() const { return choice_.Agreed().setting; }
+    // Keeps one setting and never changes, to compare with. All devices need the same one.
+    void KeepSetting(std::uint8_t setting);
+
+    // Sends the stored route to a teammate, or to kEveryone. It takes ten seconds for each piece.
+    // Returns false when there is no route, when it is too long, or without a team.
+    bool ShareRoute(SafeStore& route, std::uint8_t to);
+    const RouteSender& Sharing() const { return sender_; }
+    // The route that someone sent. The wearer decides what to do with it.
+    const RouteReceiver& Offered() const { return receiver_; }
+    void ForgetOffer() { receiver_.Clear(); }
+
+    // Of one position message in the usual setting, in microseconds.
+    std::uint32_t Airtime() const { return AirtimeOf(kUsualSetting, kTeamMessageSize); }
+    // In the band of the setting that the team uses now.
+    std::uint32_t SavedAirtime() {
+        return DutyOf(Setting()).SavedMicros(devices_.clock.NowMicros());
+    }
     std::uint32_t Sent() const { return sent_; }
     std::uint32_t Refused(TeamSeal::Result reason) const {
         return refused_[static_cast<std::size_t>(reason)];
@@ -121,16 +159,46 @@ private:
         SosState sos = SosState::kNone;
         std::uint16_t sos_id = 0;
         bool is_owed = false;  // a confirmation that their call arrived
+        std::uint16_t session = 0;
+        std::uint8_t sequence = 0;
+        LossHistory losses;
+        bool is_from_before = false;  // the last message, before the setting changed
+        std::uint32_t direct = 0;
+        std::uint32_t repaired = 0;
+        std::uint32_t missing = 0;
+        std::array<TrailPoint, kTrailPoints> trail{};
+        std::size_t trail_count = 0;
+    };
+    // A position that was sent, for the repair data in the next messages.
+    struct SentPosition {
+        bool is_known = false;
+        Position position;
+        std::uint64_t at = 0;
     };
 
     bool KeyId(std::uint32_t& id) const;
     bool Start();
     void SetSos(SosState state, std::uint16_t id);
+    static std::uint32_t AirtimeOf(std::uint8_t setting, std::size_t size) {
+        return device_kit::AirtimeMicros(kRadioSettings[setting].lora, size);
+    }
+    device_kit::DutyCycle& DutyOf(std::uint8_t setting) {
+        return duty_[static_cast<std::size_t>(kRadioSettings[setting].band)];
+    }
+    bool IsCommonRound(std::uint64_t now) const;
+    std::uint8_t SettingFor(std::uint64_t now) const;
+    void Tune(std::uint64_t now);
     void Receive(std::uint64_t now);
+    void TakePiece(const device_kit::Message& sealed, std::uint64_t now);
+    static void AddToTrail(Teammate& mate, const Position& position, std::uint64_t at,
+                           bool is_repaired);
+    void CountPositions(Teammate& mate, const TeamMessage& message, std::uint64_t now);
     void Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t now);
     bool HasMoved() const;
     bool MustSend(std::uint64_t now);
     void Send(std::uint64_t now);
+    void SendPiece(std::uint64_t now);
+    void ReviewSetting(std::uint64_t now);
     TeamMessage Compose(std::uint64_t now);
 
     TeamDevices devices_;
@@ -141,10 +209,25 @@ private:
     TeamSeal seal_;
     SlotClock slots_;
     SosButton button_;
-    std::uint32_t airtime_;
-    device_kit::DutyCycle duty_;
+    std::array<device_kit::DutyCycle, kBands> duty_;
     TeamSetup setup_;
     std::array<Teammate, kMostMembers> mates_{};
+
+    static constexpr std::uint8_t kNotTuned = 0xFF;
+    std::uint8_t tuned_ = kNotTuned;
+    std::uint64_t started_at_ = 0;
+    bool was_common_ = false;
+    bool is_kept_ = false;
+    std::uint8_t kept_ = kUsualSetting;
+    RadioChoice choice_;
+    bool misses_some_ = false;
+    std::uint64_t heard_any_at_ = 0;
+
+    RouteSender sender_;
+    RouteReceiver receiver_;
+    bool has_sent_piece_ = false;
+    std::uint64_t piece_sent_at_ = 0;
+    std::uint64_t others_pieces_at_ = 0;  // or when sharing began
 
     bool has_position_ = false;  // once
     bool has_fix_ = false;       // now
@@ -165,6 +248,8 @@ private:
     bool sent_with_position_ = false;
     Position sent_position_;
     std::uint32_t sent_steps_ = 0;
+    std::uint8_t sequence_ = 0;  // of the next message
+    std::array<SentPosition, 2> earlier_{};
     std::uint32_t sent_ = 0;
     std::array<std::uint32_t, 4> refused_{};
 };

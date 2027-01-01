@@ -17,7 +17,7 @@ inline constexpr std::uint8_t kMostMembers = 9;
 // recorded earlier and sent again after a restart would count as new.
 //
 // Each change adds a record of 16 bytes to one of two sectors. When that is full, the other one
-// gets the newest values, and its header last. Twelve hours with eight teammates take about 30
+// gets the newest values, and its header last. Twelve hours with eight teammates take about 35
 // erases, and a flash chip can do 100,000.
 class TeamMemory {
 public:

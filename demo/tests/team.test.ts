@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { cryptoFor } from "../src/sim/crypto.ts";
-import { AIRTIME_ALLOWED_SECONDS, CALLER, type Mate } from "../src/sim/team.ts";
+import { AIRTIME_ALLOWED_SECONDS, CALLER, type Mate, settings } from "../src/sim/team.ts";
 import { Walk } from "../src/sim/walk.ts";
 import { modules, seeded } from "./modules.ts";
 
@@ -52,7 +53,7 @@ test("TT-01: seven teammates are heard, each with a distance, direction and age"
   }
 });
 
-test("TT-03: a radio that is blocked gets older positions, and the airtime stays below 1%", () => {
+test("TT-03: a radio that is blocked gets older positions, and the airtime stays within the law", () => {
   const walk = walkFor(600);
   walk.setRadioBlocked(true);
   pass(walk, 400);
@@ -61,8 +62,10 @@ test("TT-03: a radio that is blocked gets older positions, and the airtime stays
   pass(walk, 300);
   expect(Math.max(...walk.snapshot.team.mates.map(({ age }) => age))).toBeLessThan(300);
   pass(walk, 3000);
-  expect(walk.snapshot.airtimeUsed).toBeGreaterThan(10);
-  expect(walk.snapshot.airtimeUsed).toBeLessThan(AIRTIME_ALLOWED_SECONDS);
+  for (const band of [0, 1] as const) {
+    expect(walk.snapshot.airtimeUsed[band]).toBeGreaterThan(1);
+    expect(walk.snapshot.airtimeUsed[band]).toBeLessThan(AIRTIME_ALLOWED_SECONDS[band]);
+  }
 });
 
 test("TT-04: a call for help is confirmed, and a second hold ends it", () => {
@@ -126,4 +129,76 @@ test("TT-02: the device knows its team after a power cut, and hears everyone aga
   pass(walk, 330);
   expect(walk.snapshot.team.mates.every(({ wasHeard }) => wasHeard)).toBe(true);
   expect(walk.snapshot.team.sent).toBeGreaterThan(3);
+});
+
+test("TT-05: weak signals make the team change its setting, and it changes back later", () => {
+  const walk = walkFor(400);
+  expect(walk.snapshot.team.setting).toBe(0);
+  walk.setWeakSignals(true);
+  expect(until(walk, () => walk.snapshot.team.setting > 0, 1800)).toBeLessThan(1800);
+  walk.setWeakSignals(false);
+  expect(until(walk, () => walk.snapshot.team.setting === 0, 3 * 3600)).toBeLessThan(3 * 3600);
+});
+
+test("TT-06: lost positions are filled in from a later message, and show in the trail", () => {
+  const walk = walkFor(400);
+  const repaired = (): number =>
+    walk.snapshot.team.mates.reduce((sum, { positions }) => sum + positions.repaired, 0);
+  expect(repaired()).toBe(0);
+  walk.setWeakSignals(true);
+  pass(walk, 600);
+  expect(repaired()).toBeGreaterThan(5);
+  const points = walk.snapshot.team.mates.flatMap(({ trail }) => trail);
+  expect(points.some((point) => point.repaired)).toBe(true);
+  expect(points.some((point) => !point.repaired)).toBe(true);
+});
+
+test("TT-07: everyone gets the route by radio", () => {
+  const walk = walkFor(400);
+  expect(walk.snapshot.matesWithRoute).toBe(0);
+  walk.shareRoute();
+  pass(walk, 1);
+  const { count, needed } = walk.snapshot.team.sharing;
+  expect(count).toBeGreaterThan(needed);
+  expect(until(walk, () => !walk.snapshot.team.sharing.active, 600)).toBeLessThan(600);
+  pass(walk, 2);
+  expect(walk.snapshot.matesWithRoute).toBe(7);
+  walk.shareRoute();
+  expect(walk.snapshot.matesWithRoute).toBe(0);
+});
+
+test("TT-07: a power cut stops the sending, and it can start again", () => {
+  const walk = walkFor(400);
+  walk.shareRoute();
+  pass(walk, 60);
+  walk.cutPower();
+  walk.switchOn();
+  pass(walk, 1);
+  expect(walk.snapshot.team.sharing.active).toBe(false);
+  walk.shareRoute();
+  pass(walk, 1);
+  expect(walk.snapshot.team.sharing.active).toBe(true);
+});
+
+test("TT-05: the page shows the same radio settings as the code uses", () => {
+  const code = readFileSync(
+    new URL("../../core/include/team_tracker/team_radio.hpp", import.meta.url),
+    "utf8",
+  );
+  const rows = [...code.matchAll(/\{([\d']+), Band::k(\w+), (\d+), \{(\d+)\}\}/g)].map(
+    ([, hertz = "", band, decibels, factor]) => ({
+      megahertz: Number(hertz.replaceAll("'", "")) / 1e6,
+      band: band === "Usual" ? 0 : 1,
+      milliwatts: Math.round(10 ** (Number(decibels) / 10)),
+      factor: Number(factor),
+    }),
+  );
+  expect(rows).toEqual(
+    settings.map(({ megahertz, band, milliwatts, factor }) => ({
+      megahertz,
+      band,
+      milliwatts,
+      factor,
+    })),
+  );
 });

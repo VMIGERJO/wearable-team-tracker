@@ -8,7 +8,7 @@ import { Guide } from "./Guide.tsx";
 import { HundredCuts } from "./HundredCuts.tsx";
 import { Layout, Memory } from "./Memory.tsx";
 import { Motion } from "./Motion.tsx";
-import { Team, TeamMessage } from "./Team.tsx";
+import { RadioSettings, Team, TeamMessage } from "./Team.tsx";
 import { Try } from "./Try.tsx";
 import type { WalkControl } from "./use-walk.ts";
 import type { Part } from "./views.ts";
@@ -80,12 +80,16 @@ export function Details({
       return (
         <>
           <div className="beside">
-            <Try control={control} things={["sos", "mate-sos", "radio", "repeat"]} />
-            <WalkMap state={state} world={world} />
+            <Try control={control} things={["mate-sos", "weak", "share", "radio"]} />
+            <WalkMap state={state} world={world} trails />
           </div>
           <Team state={state} />
+          <Folded title="The radio settings">
+            <RadioSettings state={state} />
+          </Folded>
           <Folded title="What is in a message">
             <TeamMessage />
+            <Try control={control} things={["repeat"]} />
           </Folded>
         </>
       );

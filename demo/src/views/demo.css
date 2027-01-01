@@ -87,6 +87,14 @@
 .walk-map .fix {
   fill: var(--second);
 }
+.walk-map .trail {
+  fill: var(--text);
+}
+.walk-map .repaired {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
 .walk-map .refused {
   fill: none;
   stroke: var(--danger);
@@ -175,6 +183,18 @@
   width: 0.85rem;
   height: 0.85rem;
   background: var(--text);
+}
+.legend .trail::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--text);
+}
+.legend .repaired::before {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
 }
 .legend .waiting::before {
   border: 2px solid var(--data);

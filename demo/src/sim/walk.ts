@@ -72,8 +72,12 @@ export interface Snapshot {
   usb: Usb;
   team: TeamState;
   radioBlocked: boolean;
-  /** Seconds that the radio was sending in the last hour. */
-  airtimeUsed: number;
+  /** Much is lost between everyone, as with hills in between. */
+  weakSignals: boolean;
+  /** Teammates who have the whole route that this tracker sent. */
+  matesWithRoute: number;
+  /** Seconds that the radio was sending in the last hour, in each band. */
+  airtimeUsed: readonly [usual: number, strong: number];
   /** A teammate asks for help. */
   mateCalls: boolean;
   /** Someone sent an old message again, a moment ago. */
@@ -136,7 +140,9 @@ const nothingKnown = {
     confirmedBy: undefined,
     sent: 0,
     repeated: 0,
-    saved: 0,
+    setting: 0,
+    nextSetting: 0,
+    sharing: { active: false, sent: 0, count: 0, needed: 0 },
   },
   mode: "none",
   guidance: undefined,
@@ -186,7 +192,9 @@ export class Walk {
       powered: true,
       full: false,
       radioBlocked: false,
-      airtimeUsed: 0,
+      weakSignals: false,
+      matesWithRoute: 0,
+      airtimeUsed: [0, 0],
       mateCalls: false,
       repeating: false,
       gpsBlocked: false,
@@ -242,6 +250,7 @@ export class Walk {
       jumping,
       real: this.#real(),
       airtimeUsed: this.#hardware.airtimeUsed,
+      matesWithRoute: this.#hardware.matesWithRoute,
       repeating: seconds - this.#repeatedAt < REPEAT_SHOWN,
     };
     if (this.#device && !this.#state.full) this.#useDevice(this.#device);
@@ -456,6 +465,17 @@ export class Walk {
   setRadioBlocked(radioBlocked: boolean): void {
     this.#hardware.blockRadio(radioBlocked);
     this.#state = { ...this.#state, radioBlocked };
+  }
+  setWeakSignals(weakSignals: boolean): void {
+    this.#hardware.weakenSignals(weakSignals);
+    this.#state = { ...this.#state, weakSignals };
+  }
+  /** Sends the stored route to everyone by radio. Takes ten seconds for each piece. */
+  shareRoute(): void {
+    const device = this.#device;
+    if (!device || !device.shareRoute()) return;
+    this.#hardware.forgetRoutes();
+    this.#state = { ...this.#state, team: device.team, matesWithRoute: 0 };
   }
   /** Calls for help, or ends the call. */
   holdSos(): void {
