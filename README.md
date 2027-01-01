@@ -2,7 +2,7 @@
 
 A small device on a vest that records a walk and guides the wearer along a route and back. It shares positions with up to eight teammates in short encrypted radio messages, without a phone network, and can call them for help.
 
-Status: milestones 1 to 4 are done in simulation. The device records a simulated walk and keeps the track through power cuts. It follows a route from my routes app, warns when the walker leaves it, and leads back along the track. Routes and recorded walks go over a simulated USB cable. Eight simulated devices take turns on the radio, stay within the limit on airtime, and confirm a call for help. Nothing has run on a real board.
+Status: milestones 1 to 5 are done in simulation. The device records a simulated walk and keeps the track through power cuts. It follows a route from my routes app, warns when the walker leaves it, and leads back along the track. Routes and recorded walks go over a simulated USB cable. Eight simulated devices take turns on the radio, stay within the limit on airtime, and confirm a call for help. When messages get lost, they change to another radio setting together and fill in lost positions from later messages. A route can go to the others by radio. Nothing has run on a real board.
 
 - Live demo: https://teamtracker.jordivanmigerode.be/demo/. It runs this code in the browser, on simulated hardware.
 - Tracker app: https://teamtracker.jordivanmigerode.be. It is for a real tracker on a USB cable, and shows the team on a map. It has only been tried with simulated trackers.
@@ -12,11 +12,13 @@ Status: milestones 1 to 4 are done in simulation. The device records a simulated
 - [Navigation](docs/navigation.md)
 - [Exchange over USB](docs/usb.md)
 - [The team: turns, airtime, encryption and SOS](docs/team.md)
+- [Lost messages: radio settings, repair data and a route by radio](docs/losses.md)
 - [The simulated walk](docs/simulated-walk.md)
 - [M1 test report](docs/test-report-m1.md)
 - [M2 test report](docs/test-report-m2.md)
 - [M3 test report](docs/test-report-m3.md)
 - [M4 test report](docs/test-report-m4.md)
+- [M5 test report](docs/test-report-m5.md)
 
 ## Milestones
 
@@ -26,7 +28,7 @@ These need no hardware. Every result from a simulated part is labelled as simula
 - [x] M2: Follow a route, warn when off it, and guide back along the track (TT-08, TT-09)
 - [x] M3: Exchange routes and walks with the routes app over USB (TT-13)
 - [x] M4: Share positions between eight simulated devices, with SOS (TT-01 to TT-04)
-- [ ] M5: Change radio settings together, and add repair data (TT-05 to TT-07)
+- [x] M5: Change radio settings together, and add repair data (TT-05 to TT-07)
 - [ ] M6: Continue without GPS, from steps and compass (TT-10, TT-11)
 - [ ] M7: Tell walking, running and lying still apart with a small AI model (TT-12)
 - [ ] M8: Drivers, the firmware in an emulator, and a build for the second board (TT-15, TT-16)
@@ -49,7 +51,7 @@ These come last. Until its gate is passed, a result that depends on real parts o
 | --- | --- |
 | `core` | Device logic in C++17, without calls to a chip |
 | `boards` | One folder per board, with the list of its parts. The drivers come here in M8 |
-| `simulation` | A walker on an invented path, with GPS, motion sensor, compass and clock, two routes, and a radio net with teammates |
+| `simulation` | A walker on an invented path, with GPS, motion sensor, compass and clock, two routes, a radio net with teammates, and a program that compares radio settings |
 | `tests` | Tests for a laptop, built once for each board |
 | `tools` | A Python program that sends a route and copies walks as GPX, and sets up a team, for browsers that can't use a USB port |
 | `demo` | The site: the live demo and the tracker app. See [its README](demo/README.md) |
