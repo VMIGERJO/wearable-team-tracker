@@ -1,4 +1,5 @@
 import { Folded, Title } from "@vmigerjo/ui-kit";
+import { PartPath } from "@vmigerjo/ui-kit/demo";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Modules } from "../sim/hardware.ts";
@@ -14,16 +15,10 @@ import { WalkMap } from "./WalkMap.tsx";
 function Path({ view, open }: { view: Part; open: (view: View) => void }): ComponentChildren {
   const next = order[order.indexOf(view) + 1];
   return (
-    <nav className="path" aria-label="Parts">
-      <button type="button" className="quiet" onClick={() => open("overview")}>
-        ← Overview
-      </button>
-      {next && (
-        <button type="button" className="quiet" onClick={() => open(next)}>
-          Next: {partNames[next]} →
-        </button>
-      )}
-    </nav>
+    <PartPath
+      overview={() => open("overview")}
+      next={next && { name: partNames[next], open: () => open(next) }}
+    />
   );
 }
 

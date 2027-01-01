@@ -1,15 +1,8 @@
+import { type DemoPart, PartList } from "@vmigerjo/ui-kit/demo";
 import type { ComponentChildren } from "preact";
 
-type Kind = "real" | "stand-in" | "planned";
-
-const kindText: Record<Kind, string> = {
-  real: "Project code, runs here",
-  "stand-in": "Simulated",
-  planned: "Not built yet",
-};
-
 /** In the order that the data flows. Change a kind when its milestone is done. */
-const parts: { name: string; text: string; kind: Kind }[] = [
+const parts: DemoPart[] = [
   { name: "Walker", text: "Follows an invented path at walking speed", kind: "stand-in" },
   {
     name: "GPS receiver",
@@ -54,18 +47,5 @@ const parts: { name: string; text: string; kind: Kind }[] = [
 ];
 
 export function Parts(): ComponentChildren {
-  return (
-    <section className="panel parts" aria-labelledby="parts-title">
-      <h2 id="parts-title">What is built so far</h2>
-      <ul>
-        {parts.map(({ name, text, kind }) => (
-          <li key={name} className={`part-block ${kind}`}>
-            <strong>{name}</strong>
-            <span>{text}</span>
-            <span className="kind">{kindText[kind]}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+  return <PartList parts={parts} />;
 }

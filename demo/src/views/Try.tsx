@@ -1,6 +1,6 @@
+import { TryPanel } from "@vmigerjo/ui-kit/demo";
 import type { ComponentChildren } from "preact";
 import type { Snapshot, Walk } from "../sim/walk.ts";
-import { showPicture } from "./show-picture.ts";
 import { message } from "./status.ts";
 import type { WalkControl } from "./use-walk.ts";
 
@@ -119,44 +119,15 @@ export function Try({
 }): ComponentChildren {
   const { state, act, running, setRunning, startOver } = control;
   return (
-    <section className="panel try" aria-labelledby="try-title">
-      <div className="try-head">
-        <h2 id="try-title">Try something</h2>
-        <div className="row">
-          <button type="button" className="plain" onClick={() => setRunning(!running)}>
-            {running ? "Pause" : "Continue"}
-          </button>
-          <button type="button" className="plain" onClick={startOver}>
-            Start over
-          </button>
-        </div>
-      </div>
-      {/* The strip above has room for the title only on a phone. */}
-      <p className="status-text small">{message(state).text}</p>
-      <ul style={{ "--count": names.length }}>
-        {names.map((name, place) => {
-          const { label, text, on = false, disabled = false, run } = things[name](state);
-          return (
-            <li key={name} style={{ "--place": place }}>
-              <button
-                type="button"
-                className={on ? "is-on" : "quiet"}
-                disabled={disabled}
-                onClick={(event) => {
-                  act(run);
-                  showPicture(event.currentTarget);
-                }}
-              >
-                {label}
-              </button>
-              <span className="muted small">
-                <b>{label}: </b>
-                {text}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <TryPanel
+      things={names.map((name) => {
+        const { run, ...thing } = things[name](state);
+        return { id: name, ...thing, run: () => act(run) };
+      })}
+      status={message(state).text}
+      running={running}
+      setRunning={setRunning}
+      startOver={startOver}
+    />
   );
 }

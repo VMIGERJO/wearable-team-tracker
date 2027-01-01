@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1",
-    "@vmigerjo/ui-kit": "https://github.com/VMIGERJO/ui-kit/releases/download/v0.3.0/vmigerjo-ui-kit-0.3.0.tgz",
+    "@vmigerjo/ui-kit": "https://github.com/VMIGERJO/ui-kit/releases/download/v0.4.0/vmigerjo-ui-kit-0.4.0.tgz",
     "preact": "^11.3.0"
   },
   "devDependencies": {

@@ -1,3 +1,4 @@
+import { StatusLine } from "@vmigerjo/ui-kit/demo";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import wide from "../diagram/team-tracker.svg?raw";
@@ -42,10 +43,7 @@ function Status({ control }: { control: WalkControl }): ComponentChildren {
   const { state, act, startOver } = control;
   const { title, text, attention } = message(state);
   return (
-    <section className={attention ? "status attention" : "status"} aria-label="Status">
-      <p aria-live="polite">
-        <strong>{title}</strong> <span>{text}</span>
-      </p>
+    <StatusLine title={title} text={text} attention={attention}>
       {!state.powered && (
         <button type="button" onClick={() => act((walk) => walk.switchOn())}>
           Switch it on
@@ -56,7 +54,7 @@ function Status({ control }: { control: WalkControl }): ComponentChildren {
           Start over
         </button>
       )}
-    </section>
+    </StatusLine>
   );
 }
 

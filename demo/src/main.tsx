@@ -1,5 +1,6 @@
 import { Frame, Title } from "@vmigerjo/ui-kit";
 import "@vmigerjo/ui-kit/style.css";
+import "@vmigerjo/ui-kit/demo.css";
 import { type ComponentChild, type ComponentChildren, render } from "preact";
 import type { Modules } from "./sim/hardware.ts";
 import { App } from "./views/App.tsx";
