@@ -1,7 +1,7 @@
+import { Folded } from "@vmigerjo/ui-kit";
 import type { ComponentChildren } from "preact";
 import type { Modules } from "../sim/hardware.ts";
 import { Boards } from "./Boards.tsx";
-import { Folded } from "./Folded.tsx";
 import { Gps } from "./Gps.tsx";
 import { Guide } from "./Guide.tsx";
 import { HundredCuts } from "./HundredCuts.tsx";

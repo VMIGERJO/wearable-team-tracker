@@ -1,9 +1,8 @@
-import { Title } from "@vmigerjo/ui-kit";
+import { Folded, Title } from "@vmigerjo/ui-kit";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Modules } from "../sim/hardware.ts";
 import { Details } from "./Details.tsx";
-import { Folded } from "./Folded.tsx";
 import { Parts } from "./Parts.tsx";
 import { Stage } from "./Stage.tsx";
 import { Try } from "./Try.tsx";

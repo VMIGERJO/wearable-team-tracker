@@ -247,88 +247,6 @@
 .guide path {
   fill: var(--data);
 }
-
-/* The rules for the drawing are the same as in the style sheet of the personal website. */
-.drawing {
-  margin: 0;
-}
-.drawing svg {
-  display: block;
-}
-.drawing text {
-  font-size: 16px;
-  font-weight: 700;
-  fill: var(--text);
-}
-.drawing .small {
-  font-size: 13.5px;
-  font-weight: 400;
-  fill: var(--muted);
-}
-.drawing .reading {
-  font-size: 18px;
-  fill: var(--panel);
-}
-.drawing :is(.shape, .soft, .cold, .line) {
-  stroke: var(--text);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.drawing .shape {
-  fill: var(--panel);
-}
-.drawing .soft {
-  fill: var(--inset);
-}
-.drawing .cold {
-  fill: color-mix(in srgb, var(--data) 25%, var(--panel));
-}
-.drawing .line {
-  fill: none;
-}
-.drawing .thin {
-  stroke-width: 1.5;
-}
-.drawing .wire {
-  stroke: var(--second);
-}
-.drawing .probe {
-  fill: var(--second);
-}
-.drawing :is(.wave, .graph) {
-  stroke: var(--data);
-}
-.drawing .solid {
-  fill: var(--text);
-}
-.drawing .screen {
-  fill: var(--data);
-}
-.drawing .band {
-  fill: color-mix(in srgb, var(--data) 18%, transparent);
-}
-.drawing .lead {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1;
-}
-/* Not built yet: dashed and grey, so it differs without its colour too. */
-.drawing .is-planned :is(.shape, .line) {
-  stroke: var(--muted);
-  stroke-width: 1.75;
-  stroke-dasharray: 5 5;
-  fill: none;
-}
-.drawing .is-planned :is(.solid, .probe) {
-  fill: var(--muted);
-}
-.drawing .is-planned .band {
-  fill: var(--inset);
-}
-.drawing .is-planned text {
-  fill: var(--muted);
-}
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -398,32 +316,10 @@
   height: auto;
   max-height: clamp(14rem, 41vh, 24rem);
 }
-.drawing text {
-  pointer-events: none;
-}
 .strip text:not(.small, .reading) {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-}
-.drawing .hit {
-  fill: transparent;
-  stroke: transparent;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  cursor: pointer;
-  outline: none;
-}
-.drawing .hit:hover {
-  fill: color-mix(in srgb, var(--data) 10%, transparent);
-}
-.drawing .hit[aria-pressed="true"] {
-  fill: color-mix(in srgb, var(--data) 14%, transparent);
-  stroke: var(--data);
-}
-.drawing .hit:focus-visible {
-  stroke: var(--second);
-  stroke-width: 3;
 }
 /* The drawing follows what happens. */
 .strip[data-power="off"] [data-name="tracker"] .screen,
@@ -528,16 +424,6 @@
   background: var(--data);
   color: var(--panel);
 }
-.folded summary {
-  padding: 0.75rem 1.5rem;
-  background: var(--panel);
-  border-radius: var(--radius);
-  font-weight: 700;
-  cursor: pointer;
-}
-.folded[open] summary {
-  margin-bottom: 1rem;
-}
 .strip .phone {
   display: none;
 }
@@ -556,24 +442,6 @@
     max-width: 34rem;
     max-height: 46vh;
     margin-inline: auto;
-  }
-  .phone text:not(.small, .reading) {
-    font-size: 13px;
-  }
-  .strip .phone .small {
-    font-size: 12px;
-  }
-  .phone .reading {
-    font-size: 13px;
-  }
-  .phone :is(.shape, .soft, .cold, .line) {
-    stroke-width: 2;
-  }
-  .phone .thin {
-    stroke-width: 1.2;
-  }
-  .phone .hit {
-    stroke-width: 1.5;
   }
   .stage {
     margin-inline: -1rem;
