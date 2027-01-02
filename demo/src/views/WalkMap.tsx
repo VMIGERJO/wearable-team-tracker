@@ -4,6 +4,7 @@ import { type Place, SECONDS_PER_POINT, type TrackPart } from "../sim/types.ts";
 import { Mark } from "../shared/Mark.tsx";
 import type { GpsFix, Snapshot, World } from "../sim/walk.ts";
 import { timeOfDay } from "./format.ts";
+import { placeNames } from "./names.ts";
 
 const WIDTH = 1000;
 const HEIGHT = 620;
@@ -136,34 +137,12 @@ function Trails({ state }: { state: Snapshot }): ComponentChildren {
   );
 }
 
-/** Of two teammates close together, the southern one has the name below, so that both can be read. */
-const isBelowAnother = (
-  place: Place,
-  mates: readonly { place: Place | undefined }[],
-): boolean =>
-  mates.some(
-    (other) =>
-      other.place !== undefined &&
-      other.place.north > place.north &&
-      other.place.north - place.north < 70 &&
-      Math.abs(other.place.east - place.east) < 90,
-  );
-
 function Mates({ state }: { state: Snapshot }): ComponentChildren {
-  const { mates } = state.team;
-  return mates.map(
-    ({ number, name, place, sos }) =>
-      place && (
-        <Mark
-          key={number}
-          x={place.east}
-          y={HEIGHT - place.north}
-          name={name}
-          sos={sos}
-          nameBelow={isBelowAnother(place, mates)}
-        />
-      ),
+  const mates = state.team.mates.flatMap(({ number, name, place, sos }) =>
+    place ? [{ number, name, sos, x: place.east, y: HEIGHT - place.north }] : [],
   );
+  const sides = placeNames(mates);
+  return mates.map(({ number, ...mate }, i) => <Mark key={number} {...mate} side={sides[i]} />);
 }
 
 function DoubtLegend({ radius, parts }: Snapshot): ComponentChildren {
