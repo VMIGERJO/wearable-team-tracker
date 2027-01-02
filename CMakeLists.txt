@@ -23,55 +23,34 @@ FetchContent_Declare(googletest
 set(INSTALL_GTEST OFF)
 FetchContent_MakeAvailable(googletest)
 
-# The storage, radio and encryption code that this project shares with others. demo/cpp/build.sh
-# has the same version.
-FetchContent_Declare(device_kit
-  URL https://github.com/VMIGERJO/device-kit/archive/45a96c7648900676676a0a248dac4c52c9fa19c6.tar.gz
-  URL_HASH SHA256=1f295d1efb76f7cad4c934cf11c6471353b583cc4e05b44278689fac702fdd9d)
-FetchContent_MakeAvailable(device_kit)
+include(cmake/device_kit.cmake)
+include(cmake/radiolib.cmake)
+add_library(radiolib STATIC ${RADIOLIB_SOURCES})
+# It copies 0 bytes from a null pointer for commands without data. That is harmless.
+target_compile_options(radiolib PRIVATE -w -fno-sanitize=nonnull-attribute)
+target_include_directories(radiolib SYSTEM PUBLIC ${RADIOLIB_INCLUDE})
 
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror)
 
-add_library(team_tracker_core STATIC
-  core/src/activity.cpp
-  core/src/activity_model.cpp
-  core/src/canvas.cpp
-  core/src/course.cpp
-  core/src/crc32.cpp
-  core/src/dead_reckoning.cpp
-  core/src/exchange.cpp
-  core/src/font.cpp
-  core/src/frame.cpp
-  core/src/guide.cpp
-  core/src/jump_check.cpp
-  core/src/line.cpp
-  core/src/magnetic_north.cpp
-  core/src/pages.cpp
-  core/src/position.cpp
-  core/src/radio_choice.cpp
-  core/src/route.cpp
-  core/src/route_follower.cpp
-  core/src/route_share.cpp
-  core/src/safe_store.cpp
-  core/src/slot_clock.cpp
-  core/src/sos_button.cpp
-  core/src/spare_pieces.cpp
-  core/src/step_counter.cpp
-  core/src/team.cpp
-  core/src/team_memory.cpp
-  core/src/team_message.cpp
-  core/src/team_setup.cpp
-  core/src/tilt_compass.cpp
-  core/src/track.cpp
-  core/src/track_recorder.cpp
-  core/src/tracker.cpp
-  core/src/way_back.cpp
-  core/src/wearable.cpp
-  core/src/words.cpp)
+include(core/sources.cmake)
+add_library(team_tracker_core STATIC ${TEAM_TRACKER_SOURCES})
 target_include_directories(team_tracker_core PUBLIC core/include)
 target_link_libraries(team_tracker_core PUBLIC device_kit)
 # The logic can't use exceptions on the chip (TT-15).
 target_compile_options(team_tracker_core PRIVATE -fno-exceptions)
+
+# They use the wires of a board through the interfaces in bus.hpp, so they run on a laptop too.
+include(drivers/sources.cmake)
+add_library(team_tracker_drivers STATIC ${TEAM_TRACKER_DRIVERS})
+target_include_directories(team_tracker_drivers PUBLIC drivers/include)
+target_link_libraries(team_tracker_drivers PUBLIC team_tracker_core radiolib)
+target_compile_options(team_tracker_drivers PRIVATE -fno-exceptions)
+
+add_library(simulated_chips STATIC
+  simulation/chips/chips.cpp
+  simulation/chips/simulated_sx1262.cpp)
+target_include_directories(simulated_chips PUBLIC simulation/chips)
+target_link_libraries(simulated_chips PUBLIC team_tracker_drivers)
 
 add_library(team_tracker_simulation STATIC
   simulation/recording.cpp
@@ -138,6 +117,18 @@ foreach(BOARD_FILE ${BOARDS})
     team_tracker_simulation device_kit_testing device_kit_psa GTest::gtest_main)
   gtest_discover_tests(tests_${BOARD} TEST_PREFIX "${BOARD}: ")
 endforeach()
+
+# The drivers do not depend on the board, so their tests run once.
+add_executable(driver_tests
+  tests/drivers/axp2101_test.cpp
+  tests/drivers/l76k_test.cpp
+  tests/drivers/lora_radio_test.cpp
+  tests/drivers/qmc63xx_test.cpp
+  tests/drivers/qmi8658_test.cpp
+  tests/drivers/screens_test.cpp)
+target_link_libraries(driver_tests PRIVATE
+  simulated_chips team_tracker_simulation GTest::gtest_main)
+gtest_discover_tests(driver_tests TEST_PREFIX "drivers: ")
 
 # A simulated tracker that the Python tool talks to (TT-13, TT-01).
 add_executable(usb_device simulation/usb_device.cpp)

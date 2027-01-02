@@ -1,0 +1,4 @@
+# The drivers, for the three builds: laptop, ESP-IDF and Zephyr. Gives TEAM_TRACKER_DRIVERS.
+set(TEAM_TRACKER_DRIVERS axp2101 l76k lora_radio qmc63xx qmi8658 sh1106 ssd1681)
+list(TRANSFORM TEAM_TRACKER_DRIVERS PREPEND ${CMAKE_CURRENT_LIST_DIR}/src/)
+list(TRANSFORM TEAM_TRACKER_DRIVERS APPEND .cpp)

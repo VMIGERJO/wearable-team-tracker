@@ -1,0 +1,39 @@
+# The device logic, for the three builds: laptop, ESP-IDF and Zephyr. Gives TEAM_TRACKER_SOURCES.
+set(TEAM_TRACKER_SOURCES
+  activity
+  activity_model
+  canvas
+  course
+  crc32
+  dead_reckoning
+  exchange
+  font
+  frame
+  guide
+  jump_check
+  line
+  magnetic_north
+  pages
+  position
+  radio_choice
+  route
+  route_follower
+  route_share
+  safe_store
+  slot_clock
+  sos_button
+  spare_pieces
+  step_counter
+  team
+  team_memory
+  team_message
+  team_setup
+  tilt_compass
+  track
+  track_recorder
+  tracker
+  way_back
+  wearable
+  words)
+list(TRANSFORM TEAM_TRACKER_SOURCES PREPEND ${CMAKE_CURRENT_LIST_DIR}/src/)
+list(TRANSFORM TEAM_TRACKER_SOURCES APPEND .cpp)
