@@ -1,5 +1,5 @@
 import { Ask, setupMessage } from "../usb/frame.ts";
-import { CableOut, Link } from "./link.ts";
+import { CableOut, Link, PortTaken } from "./link.ts";
 import { readHello, readTeam, type Team } from "./messages.ts";
 import { choosePort } from "./serial.ts";
 
@@ -13,6 +13,8 @@ const SETUP_WAIT_MS = 5000;
 export interface LiveState {
   isConnected: boolean;
   isCableIn: boolean;
+  /** Another page or program uses the port. */
+  isTaken: boolean;
   /** What the tracker told last. Undefined when it is in no team. */
   team: Team | undefined;
   /** When it told that, in milliseconds of `performance.now()`. */
@@ -21,6 +23,7 @@ export interface LiveState {
 const nothing: LiveState = {
   isConnected: false,
   isCableIn: false,
+  isTaken: false,
   team: undefined,
   toldAt: 0,
 };
@@ -67,7 +70,7 @@ export class Live {
 
   async #ask(link: Link, total: number): Promise<void> {
     const team = readTeam(await link.ask(Ask.Team, NOTHING, { total }));
-    if (this.#link === link) this.#set({ team, toldAt: performance.now() });
+    if (this.#link === link) this.#set({ team, isTaken: false, toldAt: performance.now() });
   }
 
   #again(link: Link): void {
@@ -76,7 +79,7 @@ export class Live {
         .catch((error: unknown) => {
           // The list goes on getting older, which shows that nothing new comes in.
           if (!(error instanceof CableOut)) console.warn("The tracker", error);
-          if (this.#link === link) this.#set({});
+          if (this.#link === link) this.#set({ isTaken: error instanceof PortTaken });
         })
         .finally(() => {
           if (this.#link === link) this.#again(link);

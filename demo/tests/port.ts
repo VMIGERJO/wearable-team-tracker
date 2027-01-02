@@ -46,6 +46,9 @@ export class PluggedTracker {
     return pack(message);
   }
 
+  /** Another page has the port open, which the browser does not say. */
+  isTaken = false;
+
   port(): Port & { getInfo(): { usbVendorId: number; usbProductId: number } } {
     let streams: Pick<Port, "readable" | "writable"> = { readable: null, writable: null };
     let pull = (): void => {};
@@ -58,7 +61,8 @@ export class PluggedTracker {
       },
       getInfo: () => ({ usbVendorId: 1, usbProductId: 2 }),
       open: async () => {
-        if (!this.isIn || streams.readable) throw new Error("Failed to open the port");
+        if (!this.isIn || this.isTaken || streams.readable)
+          throw new Error("Failed to open the port");
         let out!: ReadableStreamDefaultController<Uint8Array>;
         const readable = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
         const writable = new WritableStream<Uint8Array<ArrayBuffer>>({

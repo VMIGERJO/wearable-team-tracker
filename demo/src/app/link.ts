@@ -13,8 +13,17 @@ export interface Port {
 
 /** The tracker did not answer. */
 export class CableOut extends Error {
+  constructor(message = "The tracker does not answer. Check the cable.") {
+    super(message);
+  }
+}
+
+/** The port is there and does not open. Nearly always another page or program uses it. */
+export class PortTaken extends CableOut {
   constructor() {
-    super("The tracker does not answer. Check the cable.");
+    super(
+      "The tracker is in use. Close other pages that are connected to it, such as the routes app.",
+    );
   }
 }
 
@@ -99,7 +108,8 @@ export class Link {
         if (error instanceof Refused) throw error;
         await this.close();
         if (error instanceof WrongTracker) throw error;
-        if (this.ended || performance.now() >= giveUp) throw new CableOut();
+        if (this.ended || performance.now() >= giveUp)
+          throw error instanceof PortTaken ? error : new CableOut();
         await new Promise((done) => setTimeout(done, PAUSE_MS));
       }
     }
@@ -153,7 +163,9 @@ export class Link {
   private async open(): Promise<Port> {
     const port = this.ended ? null : await this.findPort();
     if (!port) throw new CableOut();
-    await port.open({ baudRate: 115_200 });
+    await port.open({ baudRate: 115_200 }).catch(() => {
+      throw new PortTaken();
+    });
     this.port = port;
     void this.listen(port);
     return port;

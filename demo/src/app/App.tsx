@@ -96,13 +96,19 @@ function NotConnected({ connect }: { connect: () => void }): ComponentChildren {
 }
 
 function Connection({ state, live }: { state: LiveState; live: Live }): ComponentChildren {
-  const { team, isCableIn } = state;
+  const { team, isCableIn, isTaken } = state;
   const name = team && ownOf(team)?.name;
   return (
     <section className="panel connection" aria-label="Connection">
       <output>
-        <strong>{isCableIn ? "Connected" : "The cable is out"}</strong>{" "}
-        {isCableIn ? name && `to the tracker of ${name}` : "Plug it in again to go on."}
+        <strong>
+          {isCableIn ? "Connected" : isTaken ? "The tracker is in use" : "The cable is out"}
+        </strong>{" "}
+        {isCableIn
+          ? name && `to the tracker of ${name}`
+          : isTaken
+            ? "Close other pages that are connected to it, such as the routes app."
+            : "Plug it in again to go on."}
       </output>
       <IconButton
         icon="close"

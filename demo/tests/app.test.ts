@@ -112,6 +112,35 @@ test("a port that is no tracker ends with an error", { timeout: 20_000 }, async 
   expect(now().isConnected).toBe(false);
 });
 
+test(
+  "TT-01: the app says when another page uses the tracker",
+  { timeout: 20_000 },
+  async () => {
+    const tracker = new PluggedTracker();
+    tracker.joinInventedTeam();
+    tracker.isTaken = true;
+    plugIn(tracker);
+    const { live, now } = liveOf();
+    await expect(live.connect()).rejects.toThrow("Close other pages");
+    await expect(new TeamSetup(["Anna", "Bram"]).setUp(1)).rejects.toThrow("Close other pages");
+    tracker.isTaken = false;
+    await live.connect();
+    expect(now()).toMatchObject({ isCableIn: true, isTaken: false });
+    // The other page can be faster after the cable was out.
+    tracker.isTaken = true;
+    tracker.pull();
+    tracker.isIn = true;
+    await vi.waitFor(() => expect(now()).toMatchObject({ isCableIn: false, isTaken: true }), {
+      timeout: 8000,
+    });
+    tracker.isTaken = false;
+    await vi.waitFor(() => expect(now()).toMatchObject({ isCableIn: true, isTaken: false }), {
+      timeout: 8000,
+    });
+    await live.disconnect();
+  },
+);
+
 test("TT-02: every tracker gets the same new key and names, and its own number", async () => {
   const keyOf = (message: Uint8Array): string => message.subarray(3, 35).join();
   const keys: string[] = [];
