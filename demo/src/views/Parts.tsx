@@ -69,8 +69,8 @@ const parts: DemoPart[] = [
   { name: "Radio", text: "Reaches 3 km, and loses messages that collide", kind: "stand-in" },
   {
     name: "Position without GPS",
-    text: "From steps and compass, with a circle that shows the doubt",
-    kind: "planned",
+    text: "From steps and compass, with a circle that the walker should be in",
+    kind: "real",
   },
   { name: "Activity", text: "Tells walking, running and lying still apart", kind: "planned" },
   { name: "Real hardware", text: "Nothing has run on a real board yet", kind: "planned" },

@@ -15,13 +15,14 @@ import { TeamMap } from "./TeamMap.tsx";
 const TOOL = "https://github.com/VMIGERJO/wearable-team-tracker/blob/main/docs/usb.md";
 
 function Calls({ mate }: { mate: Teammate }): ComponentChildren {
-  const { name, distance, direction, age, hasPlace } = mate;
+  const { name, distance, direction, age, radius, hasPlace } = mate;
   const where =
     distance === undefined ? "" : `${walking(distance)} to the ${wind(direction)}, `;
+  const doubt = radius === undefined ? "" : `, estimated within ${walking(radius)}`;
   return (
     <Banner
       title={`${name} calls for help`}
-      text={hasPlace ? `${where}${ago(age)}.` : "The position is unknown."}
+      text={hasPlace ? `${where}${ago(age)}${doubt}.` : "The position is unknown."}
       attention
       live
     />

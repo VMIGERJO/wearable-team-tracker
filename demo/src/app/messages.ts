@@ -29,6 +29,8 @@ export interface Member {
   spot: Spot | undefined;
   /** Of the position, in seconds. */
   age: number;
+  /** In metres, of the circle around an estimated position. Undefined when GPS gave it. */
+  radius: number | undefined;
   sos: SosState;
 }
 
@@ -41,8 +43,8 @@ export interface Team {
   members: Member[];
 }
 
-const Flag = { Heard: 1, Position: 2 } as const;
-const MEMBER_BYTES = 19;
+const Flag = { Heard: 1, Position: 2, Estimated: 4 } as const;
+const MEMBER_BYTES = 21;
 
 /** The reply to question 9 of docs/usb.md. Undefined when the tracker is in no team. */
 export function readTeam(data: Uint8Array): Team | undefined {
@@ -68,6 +70,7 @@ export function readTeam(data: Uint8Array): Team | undefined {
             }
           : undefined,
       age: view.getUint32(at + 6, true),
+      radius: flags & Flag.Estimated ? view.getUint16(at + 18, true) : undefined,
       sos: sosStates[view.getUint8(at + 1)] ?? "none",
     });
     at += MEMBER_BYTES + size;

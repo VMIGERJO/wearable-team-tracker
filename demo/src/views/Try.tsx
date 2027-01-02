@@ -46,13 +46,15 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
   }),
   gps: ({ gpsBlocked }) => ({
     label: gpsBlocked ? "Bring GPS back" : "Block GPS",
-    text: "The track stops, and so does the arrow. Steps and compass go on.",
+    text: gpsBlocked
+      ? "The estimate gives way to the real position, and the circle goes."
+      : "The tracker goes on with steps and compass, and draws a circle that grows.",
     on: gpsBlocked,
     run: (walk) => walk.setGpsBlocked(!gpsBlocked),
   }),
   jump: ({ jumping }) => ({
     label: "Make GPS jump",
-    text: "Crosses far from the path are positions that the tracker refuses.",
+    text: "Crosses far from the path are positions that the tracker refuses. It estimates its own.",
     on: jumping,
     run: (walk) => walk.jumpGps(),
   }),
@@ -120,10 +122,13 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
     run: (walk) =>
       isGoingBack(state) ? walk.followRoute() : walk.goBack(targetOf(state), false),
   }),
-  save: ({ here, full }) => ({
+  save: ({ here, radius, full }) => ({
     label: "Save this place",
-    text: "A flag on the map. The ways back lead to the last one, also after a power cut.",
-    disabled: !here || full,
+    text:
+      radius === undefined
+        ? "A flag on the map. The ways back lead to the last one, also after a power cut."
+        : "Only with GPS, because an estimate is not exact enough to come back to.",
+    disabled: !here || radius !== undefined || full,
     run: (walk) => walk.savePlace(),
   }),
   straight: (state) => ({

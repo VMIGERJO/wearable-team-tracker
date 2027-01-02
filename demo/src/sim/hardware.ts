@@ -133,6 +133,7 @@ interface DeviceExports {
   row_latitude: () => number;
   row_longitude: () => number;
   row_age: () => number;
+  row_radius: () => number;
   row_distance: () => number;
   row_direction: () => number;
   row_sos: () => number;
@@ -149,6 +150,8 @@ interface DeviceExports {
   satellites: () => number;
   steps: () => number;
   heading: () => number;
+  radius: () => number;
+  step_length: () => number;
   refused: () => number;
   damaged_count: () => number;
   capacity: () => number;
@@ -379,6 +382,9 @@ export class Hardware {
   }
 }
 
+/** The device gives a negative number for what is not there. */
+const known = (value: number): number | undefined => (value < 0 ? undefined : value);
+
 /** One run of the device, from power on to power off. */
 export class Device {
   readonly #exports: DeviceExports;
@@ -401,7 +407,7 @@ export class Device {
       },
       on_part: (slot: number, time: number, ...rest: [set: number, ...number[]]) => {
         // The number of points is not needed: they follow one by one.
-        const [clockWasSet, , steps = 0, heading = -1] = rest;
+        const [clockWasSet, , steps = 0, heading = -1, radius = -1] = rest;
         this.#parts.push({
           slot,
           time,
@@ -409,6 +415,7 @@ export class Device {
           points: [],
           steps,
           heading: heading < 0 ? undefined : heading,
+          radius: radius < 0 ? undefined : radius,
         });
       },
       on_saved: (slot: number, latitude: number, longitude: number) => {
@@ -479,6 +486,7 @@ export class Device {
           ? this.#hardware.toPlace(device.row_latitude(), device.row_longitude())
           : undefined,
       age: device.row_age(),
+      radius: known(device.row_radius()),
       distance: flags & 4 ? device.row_distance() : undefined,
       direction: device.row_direction(),
       sos: sosStates[device.row_sos()] ?? "none",
@@ -574,6 +582,14 @@ export class Device {
   get here(): Point {
     if (!this.#exports.has_position()) return undefined;
     return this.#hardware.toPlace(this.#exports.latitude(), this.#exports.longitude());
+  }
+  /** Of the circle around an estimate. Undefined when GPS gives the position. */
+  get radius(): number | undefined {
+    return known(this.#exports.radius());
+  }
+  /** In metres, as the device has learned it. */
+  get stepLength(): number {
+    return this.#exports.step_length();
   }
   get satellites(): number {
     return this.#exports.satellites();

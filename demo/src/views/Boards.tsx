@@ -46,7 +46,7 @@ export function Boards(): ComponentChildren {
       </table>
       <p className="muted small">
         The same tests run on a laptop for each of these lists. No program has been built for a
-        real board yet, and the last row is planned.
+        real board yet.
       </p>
     </section>
   );

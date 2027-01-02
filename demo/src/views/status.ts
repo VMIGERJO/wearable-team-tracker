@@ -122,6 +122,39 @@ function sharing({ team, matesWithRoute }: Snapshot): Message | undefined {
   };
 }
 
+/** What is wrong with GPS or the radio. */
+function badSignal(state: Snapshot): Message | undefined {
+  if (state.gpsBlocked && !state.here) {
+    return {
+      title: "No GPS signal",
+      text: "The tracker has had no position since the power came on, so it has nowhere to start an estimate. The points are stored without a position.",
+      attention: true,
+    };
+  }
+  if (state.gpsBlocked && state.mode === "route" && state.walker === "path") {
+    return {
+      title: `No GPS, estimated within ${walking(state.radius ?? 0)}`,
+      text: "The tracker goes on from the steps and the compass. The walker should be inside the circle on the map, and the radius goes to the teammates with the position.",
+      attention: true,
+    };
+  }
+  if (state.radioBlocked) {
+    return {
+      title: "No radio",
+      text: "The tracker keeps the last positions it heard, and their age goes up. It goes on sending, because it can't know that nobody hears it.",
+      attention: true,
+    };
+  }
+  if (state.jumping) {
+    return {
+      title: "GPS jumped",
+      text: "It says that the walker is more than 200 m away. Nobody walks that fast, so the tracker leaves these positions out and estimates its own.",
+      attention: true,
+    };
+  }
+  return undefined;
+}
+
 /** What goes wrong with the hardware, or was made to go wrong. */
 function trouble(state: Snapshot): Message | undefined {
   if (state.brokenEver > 0) {
@@ -152,65 +185,59 @@ function trouble(state: Snapshot): Message | undefined {
       attention: true,
     };
   }
-  if (state.gpsBlocked) {
-    return {
-      title: "No GPS signal",
-      text: "Points are now stored without a position. The steps and the compass are stored with them, and a later version will use those to estimate the position.",
-      attention: true,
-    };
-  }
-  if (state.radioBlocked) {
-    return {
-      title: "No radio",
-      text: "The tracker keeps the last positions it heard, and their age goes up. It goes on sending, because it can't know that nobody hears it.",
-      attention: true,
-    };
-  }
-  if (state.jumping) {
-    return {
-      title: "GPS jumped",
-      text: "It says that the walker is more than 200 m away. Nobody walks that fast, so the tracker leaves these positions out.",
-      attention: true,
-    };
-  }
-  return undefined;
+  return badSignal(state);
 }
 
 /** From the warning, or from the button, until the walker is on the path again. */
 export const isComingBack = ({ walker, mode, guidance, powered }: Snapshot): boolean =>
   powered && walker === "guided" && mode === "route" && guidance !== undefined;
 
+function doubtOf({ radius }: Snapshot): string {
+  return radius === undefined
+    ? ""
+    : ` GPS is gone, so this is an estimate within ${walking(radius)}.`;
+}
+
+function astray({ radius }: Snapshot): Message {
+  const more = radius === undefined ? "" : ", plus the radius of the circle";
+  return {
+    title: "A wrong turn",
+    text: `The walker hasn't noticed. The tracker warns at the third position in a row that is more than 36 m from the route${more}.`,
+    attention: false,
+  };
+}
+
+function arrived({ radius }: Snapshot): Message {
+  return {
+    title: "Arrived",
+    text:
+      radius === undefined
+        ? "The tracker says so within 15 m, because GPS is not more exact than that. The walker waits here."
+        : `Without GPS the tracker estimates that this is the place, within ${walking(radius)}. The walker waits here.`,
+    attention: false,
+  };
+}
+
 /** Where the tracker leads the walker, when that is not simply along the path. */
 function guiding(state: Snapshot): Message | undefined {
   const { guidance, line, mode, walker } = state;
+  const doubt = doubtOf(state);
   if (guidance && isComingBack(state)) {
     return {
       title: `${guidance.isOff ? "Off" : "Back to"} the route, ${walking(guidance.off)}`,
-      text: "The tracker warns after three positions in a row more than 36 m away. The walker now follows its arrow to the closest part, and the clock runs slower for a moment.",
+      text: `The tracker warns after three positions in a row more than 36 m away. The walker now follows its arrow to the closest part, and the clock runs slower for a moment.${doubt}`,
       attention: guidance.isOff,
     };
   }
-  if (walker === "astray") {
-    return {
-      title: "A wrong turn",
-      text: "The walker hasn't noticed. The tracker warns at the third position in a row that is more than 36 m from the route.",
-      attention: false,
-    };
-  }
-  if (walker === "arrived") {
-    return {
-      title: "Arrived",
-      text: "The tracker says so within 15 m, because GPS is not more exact than that. The walker waits here.",
-      attention: false,
-    };
-  }
+  if (walker === "astray") return astray(state);
+  if (walker === "arrived") return arrived(state);
   if (!guidance || mode === "route" || line.length === 0) return undefined;
   return {
     title: `Going back, ${walking(guidance.toEnd)} to go`,
     text:
       mode === "straight"
-        ? "Straight to the place, whatever is in between. A real wearer has to walk around water and fences."
-        : "The walker sees no map and follows only the arrow. It leads along the recorded track, without the loops in it.",
+        ? `Straight to the place, whatever is in between. A real wearer has to walk around water and fences.${doubt}`
+        : `The walker sees no map and follows only the arrow. It leads along the recorded track, without the loops in it.${doubt}`,
     attention: false,
   };
 }

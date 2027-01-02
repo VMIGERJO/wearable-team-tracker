@@ -52,8 +52,12 @@ export function Guide({ state }: { state: Snapshot }): ComponentChildren {
       <p>
         The route is a file made by my routes app, in the format that it sends to a watch. For
         the way back, the tracker reads its own track from the memory chip and turns it around.
-        Where the track came past the same place twice, it leaves out the loop in between. If
-        GPS was gone for a while, the way back is a straight line there.
+        Where the track came past the same place twice, it leaves out the loop in between.
+      </p>
+      <p>
+        Without GPS the arrow goes on from the estimated position. The warning then also waits
+        until the walker is outside the circle, so a wrong turn is noticed later. The way back
+        over an estimated part of the track is as far off as the estimate was.
       </p>
       <p className="muted small">
         There is no code for a real screen yet. This panel shows the numbers that the screen

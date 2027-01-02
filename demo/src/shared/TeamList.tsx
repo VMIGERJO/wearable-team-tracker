@@ -10,7 +10,7 @@ const calls: Record<Teammate["sos"], string> = {
 };
 
 function Row({ mate }: { mate: Teammate }): ComponentChildren {
-  const { name, wasHeard, age, distance, direction, sos } = mate;
+  const { name, wasHeard, age, radius, distance, direction, sos } = mate;
   const hasPlace = mate.hasPlace && distance !== undefined;
   return (
     <tr className={calls[sos] && "calls"}>
@@ -29,7 +29,10 @@ function Row({ mate }: { mate: Teammate }): ComponentChildren {
           </>
         )}
       </td>
-      <td>{mate.hasPlace ? ago(age) : wasHeard ? "no position yet" : "not heard yet"}</td>
+      <td>
+        {mate.hasPlace ? ago(age) : wasHeard ? "no position yet" : "not heard yet"}
+        {mate.hasPlace && radius !== undefined && `, estimated within ${walking(radius)}`}
+      </td>
     </tr>
   );
 }

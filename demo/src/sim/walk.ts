@@ -40,6 +40,11 @@ export interface GpsFix {
   refused: boolean;
 }
 
+export interface Estimate {
+  error: number;
+  radius: number;
+}
+
 export interface Restart extends RestartCheck {
   /** The write that was cut off left half a slot behind, which the device skipped. */
   skippedHalf: boolean;
@@ -90,6 +95,10 @@ export interface Snapshot {
   real: { place: Place; direction: number };
   /** Undefined without power or without a position. */
   here: Point;
+  /** Of the circle around an estimated position. Undefined when GPS gives it. */
+  radius: number | undefined;
+  /** Metres for one step, as the device has learned it. */
+  stepLength: number | undefined;
   satellites: number;
   refused: number;
   /** Steps since the power came on: counted by the device, and really taken. */
@@ -97,8 +106,10 @@ export interface Snapshot {
   heading: number | undefined;
   samples: readonly Acceleration[];
   fixes: readonly GpsFix[];
-  /** Metres between the position of the device and the real place, for each second. */
+  /** Metres between the position of GPS and the real place, for each second. */
   errors: readonly (number | undefined)[];
+  /** The same for the estimate, with the radius of its circle. */
+  estimates: readonly (Estimate | undefined)[];
   mode: GuideMode;
   guidance: Guidance | undefined;
   /** The route or way back that the device follows. */
@@ -128,11 +139,14 @@ export interface World {
 /** What only a device with power knows. */
 const nothingKnown = {
   here: undefined,
+  radius: undefined,
+  stepLength: undefined,
   satellites: 0,
   heading: undefined,
   samples: [],
   fixes: [],
   errors: [],
+  estimates: [],
   waiting: [],
   team: {
     mates: [],
@@ -318,11 +332,15 @@ export class Walk {
 
   #show(device: Device): void {
     const { lastFix: fix } = this.#hardware;
-    const { here, memory } = device;
+    const { here, radius, memory } = device;
     const { place } = this.#state.real;
+    const error = here && metresBetween(here, place);
+    const isEstimate = error !== undefined && radius !== undefined;
     this.#state = {
       ...this.#state,
       here,
+      radius,
+      stepLength: device.stepLength,
       satellites: device.satellites,
       refused: device.refused,
       steps: {
@@ -332,9 +350,14 @@ export class Walk {
       heading: device.heading,
       samples: [...this.#hardware.samples],
       fixes: fix
-        ? [...this.#state.fixes, { place: fix, refused: !here }].slice(-FIXES_SHOWN)
+        ? [...this.#state.fixes, { place: fix, refused: !here || radius !== undefined }].slice(
+            -FIXES_SHOWN,
+          )
         : this.#state.fixes.slice(1),
-      errors: [...this.#state.errors, here && metresBetween(here, place)].slice(-ERRORS_SHOWN),
+      errors: [...this.#state.errors, isEstimate ? undefined : error].slice(-ERRORS_SHOWN),
+      estimates: [...this.#state.estimates, isEstimate ? { error, radius } : undefined].slice(
+        -ERRORS_SHOWN,
+      ),
       guidance: device.guidance,
       team: device.team,
       ...this.#stored(device),

@@ -53,9 +53,10 @@ FROM_BOARD(uptime) std::uint32_t uptime();
 FROM_BOARD(unix_time) std::uint32_t unix_time();
 FROM_BOARD(on_mark)
 void on_mark(std::uint32_t slot, std::uint32_t is_start, std::uint32_t walk, std::uint32_t time);
+// `heading` is negative without a compass, and `radius` when the points come from GPS.
 FROM_BOARD(on_part)
 void on_part(std::uint32_t slot, std::uint32_t time, std::uint32_t clock_was_set,
-             std::uint32_t count, std::uint32_t steps, std::int32_t heading);
+             std::uint32_t count, std::uint32_t steps, std::int32_t heading, std::int32_t radius);
 FROM_BOARD(on_saved)
 void on_saved(std::uint32_t slot, std::int32_t latitude, std::int32_t longitude);
 // The points of the part that was passed just before.
@@ -231,7 +232,8 @@ std::array<TrailPoint, Team::kTrailPoints> trail;
 
 void Report(const TrackPart& part, std::uint32_t slot) {
     on_part(slot, part.time, part.clock_was_set, part.count, part.steps,
-            part.has_heading ? part.heading : -1);
+            part.has_heading ? part.heading : -1,
+            part.is_estimated ? static_cast<std::int32_t>(part.radius) : -1);
     for (std::size_t i = 0; i < part.count; ++i) {
         const TrackPoint& point = part.points[i];
         on_point(point.has_position, point.position.latitude, point.position.longitude);
@@ -330,7 +332,7 @@ TO_PAGE(guide_off) float guide_off() { return shown.off; }
 TO_PAGE(guide_is_off) int guide_is_off() { return shown.is_off; }
 TO_PAGE(guide_is_finished) int guide_is_finished() { return shown.is_finished; }
 TO_PAGE(guide_arrow) float guide_arrow() {
-    const std::uint16_t heading = tracker->Heading();
+    const std::uint16_t heading = tracker->TrueHeading();
     float degrees = 0.0F;
     guide.Arrow(tracker->HasHeading() ? &heading : nullptr, degrees);
     return degrees;
@@ -374,6 +376,8 @@ TO_PAGE(row_longitude) std::int32_t row_longitude() { return row.position.longit
 TO_PAGE(row_age) std::uint32_t row_age() { return row.age; }
 TO_PAGE(row_distance) float row_distance() { return row.distance; }
 TO_PAGE(row_direction) float row_direction() { return row.direction; }
+// In metres, or -1 when the position came from GPS.
+TO_PAGE(row_radius) std::int32_t row_radius() { return row.is_estimated ? row.radius : -1; }
 TO_PAGE(row_sos) std::uint32_t row_sos() { return static_cast<std::uint32_t>(row.sos); }
 
 TO_PAGE(row_direct) std::uint32_t row_direct() { return row.direct; }
@@ -394,6 +398,11 @@ TO_PAGE(trail_repaired) int trail_repaired(std::uint32_t i) { return trail[i].is
 TO_PAGE(has_position) int has_position() { return tracker->Here().has_position; }
 TO_PAGE(latitude) std::int32_t latitude() { return tracker->Here().position.latitude; }
 TO_PAGE(longitude) std::int32_t longitude() { return tracker->Here().position.longitude; }
+// Of the circle around an estimate in metres, or -1 when the position comes from GPS.
+TO_PAGE(radius) float radius() {
+    return tracker->Here().is_estimated ? tracker->Here().radius : -1.0F;
+}
+TO_PAGE(step_length) float step_length() { return tracker->StepLength(); }
 TO_PAGE(satellites) std::uint32_t satellites() { return tracker->Satellites(); }
 TO_PAGE(steps) std::uint32_t steps() { return tracker->Steps(); }
 TO_PAGE(heading) std::uint32_t heading() { return tracker->Heading(); }

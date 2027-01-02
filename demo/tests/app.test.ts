@@ -52,6 +52,22 @@ test("TT-01: the app shows the same team as the tracker", async () => {
   expect(now().isConnected).toBe(false);
 });
 
+test("TT-10: the app shows when its own tracker estimates its position", async () => {
+  const tracker = new PluggedTracker();
+  tracker.joinInventedTeam();
+  tracker.pass(300);
+  plugIn(tracker);
+  tracker.hardware.blockGps(true);
+  tracker.pass(100);
+  const { live, now } = liveOf();
+  await live.connect();
+  const own = ownOf(now().team!);
+  expect(own?.spot).toBeDefined();
+  expect(own?.radius).toBe(Math.ceil(tracker.device.radius!));
+  expect(othersOf(now().team!, 0).every(({ radius }) => radius === undefined)).toBe(true);
+  await live.disconnect();
+});
+
 test("TT-04: the app shows a call for help, and who confirmed the own one", async () => {
   const tracker = new PluggedTracker();
   tracker.joinInventedTeam();

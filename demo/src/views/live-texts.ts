@@ -3,10 +3,12 @@ import { walking, wind } from "../shared/format.ts";
 import { needsHelp } from "../shared/teammate.ts";
 import { count, pointsIn, timeOfDay, turnName } from "./format.ts";
 
-function gps({ powered, satellites, jumping }: Snapshot): string {
+function gps({ powered, satellites, radius, jumping }: Snapshot): string {
   if (!powered) return "no power";
+  if (jumping) return "jump refused";
+  if (radius !== undefined) return `gone, within ${walking(radius)}`;
   if (satellites === 0) return "no signal";
-  return jumping ? "jump refused" : count(satellites, "satellite");
+  return count(satellites, "satellite");
 }
 
 function steps({ powered, steps: { counted }, heading, standing }: Snapshot): string {

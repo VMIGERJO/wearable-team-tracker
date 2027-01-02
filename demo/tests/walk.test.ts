@@ -62,33 +62,68 @@ test("TT-14: a hundred random cuts", () => {
   expect(progress?.points).toBeGreaterThan(3000);
 });
 
-test("without GPS the points have no position, but steps go on", () => {
-  const walk = walkFor(100);
+const estimateError = (walk: Walk): number => walk.snapshot.estimates.at(-1)?.error ?? Infinity;
+
+test("TT-10: without GPS the track goes on as an estimate, inside a circle that grows", () => {
+  const walk = walkFor(600);
+  expect(walk.snapshot.radius).toBeUndefined();
   walk.setGpsBlocked(true);
-  pass(walk, 40);
-  const { here, satellites, parts, fixes } = walk.snapshot;
-  expect(here).toBeUndefined();
+  let radius = 0;
+  for (let i = 0; i < 300; i++) {
+    walk.second();
+    expect(walk.snapshot.radius).toBeGreaterThanOrEqual(radius);
+    radius = walk.snapshot.radius ?? 0;
+    expect(estimateError(walk)).toBeLessThan(radius);
+  }
+  const { satellites, parts, errors, fixes, stepLength } = walk.snapshot;
   expect(satellites).toBe(0);
-  expect(fixes.length).toBeLessThan(60);
-  expect(parts.at(-1)?.points.every((point) => point === undefined)).toBe(true);
-  expect(parts.at(-1)?.steps).toBeGreaterThan(10);
+  expect(fixes).toHaveLength(0);
+  expect(errors.at(-1)).toBeUndefined();
+  expect(stepLength).toBeCloseTo(0.72, 1);
+  expect(parts.at(-1)?.radius).toBeGreaterThan(40);
+  expect(parts.at(-1)?.points.every(Boolean)).toBe(true);
   walk.setGpsBlocked(false);
-  pass(walk, 3);
-  expect(walk.snapshot.here).toBeDefined();
+  pass(walk, 20);
+  expect(walk.snapshot.radius).toBeUndefined();
+  expect(walk.snapshot.parts.at(-1)?.radius).toBeUndefined();
 });
 
-test("a GPS jump is refused and leaves no trace in the track", () => {
-  const walk = walkFor(100);
+test("TT-10: after a restart without GPS there is no estimate", () => {
+  const walk = walkFor(300);
+  walk.setGpsBlocked(true);
+  walk.cutPower();
+  walk.switchOn();
+  pass(walk, 60);
+  expect(walk.snapshot.here).toBeUndefined();
+  expect(walk.snapshot.parts.at(-1)?.points.every((point) => point === undefined)).toBe(true);
+  expect(walk.snapshot.parts.at(-1)?.steps).toBeGreaterThan(10);
+});
+
+test("TT-10: a GPS jump is refused, and the estimate takes its place", () => {
+  const walk = walkFor(300);
   walk.jumpGps();
   pass(walk, 5);
   expect(walk.snapshot.jumping).toBe(true);
   expect(walk.snapshot.fixes.at(-1)?.refused).toBe(true);
-  expect(walk.snapshot.here).toBeUndefined();
+  expect(estimateError(walk)).toBeLessThan(30);
   pass(walk, 30);
   expect(walk.snapshot.jumping).toBe(false);
   expect(walk.snapshot.refused).toBe(12);
-  expect(walk.snapshot.here).toBeDefined();
+  expect(walk.snapshot.radius).toBeUndefined();
   expect(Math.max(...walk.snapshot.errors.map((error) => error ?? 0))).toBeLessThan(30);
+});
+
+test("TT-10: the arrow leads back to the start without GPS", () => {
+  const walk = walkFor(700);
+  const start = walk.world.path[0]!;
+  walk.setGpsBlocked(true);
+  walk.goBack(0, false);
+  until(walk, () => walk.snapshot.walker === "arrived", 1500);
+  const { real, radius } = walk.snapshot;
+  const off = Math.hypot(real.place.east - start.east, real.place.north - start.north);
+  expect(walk.snapshot.walker).toBe("arrived");
+  expect(off).toBeLessThan((radius ?? 0) + 15);
+  expect(off).toBeLessThan(150);
 });
 
 test("standing still adds no steps", () => {
@@ -195,26 +230,27 @@ test("a guided walker waits without an arrow", () => {
   walk.goBack(0, false);
   pass(walk, 60);
   walk.setGpsBlocked(true);
-  pass(walk, 5);
+  walk.cutPower();
   const { place } = walk.snapshot.real;
   pass(walk, 30);
   expect(walk.snapshot.real.place).toEqual(place);
-  walk.setGpsBlocked(false);
-  pass(walk, 30);
-  expect(walk.snapshot.real.place).not.toEqual(place);
-  walk.cutPower();
-  pass(walk, 30);
   walk.switchOn();
+  pass(walk, 30);
+  // There is no place to start an estimate from.
+  expect(walk.snapshot.real.place).toEqual(place);
+  walk.setGpsBlocked(false);
   // The device has forgotten the way back, so it leads to the route.
   pass(walk, 120);
   expect(walk.snapshot.mode).toBe("route");
   expect(walk.snapshot.walker).toBe("path");
 });
 
-test("a wrong turn without GPS ends in waiting, not outside the map", () => {
-  const walk = walkFor(400);
-  walk.takeWrongTurn();
+test("TT-10: a wrong turn is noticed without GPS, only later", () => {
+  const walk = walkFor(600);
   walk.setGpsBlocked(true);
-  pass(walk, 300);
-  expect(farthest(walk)).toBeLessThan(10);
+  pass(walk, 60);
+  walk.takeWrongTurn();
+  expect(until(walk, () => walk.snapshot.guidance!.isOff, 250)).toBeLessThan(250);
+  until(walk, () => walk.snapshot.walker === "path", 400);
+  expect(walk.snapshot.walker).toBe("path");
 });

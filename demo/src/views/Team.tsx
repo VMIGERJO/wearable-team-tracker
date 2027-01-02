@@ -124,7 +124,10 @@ const fields: [bytes: string, text: string][] = [
   ["0", "The kind of message, and the number of the sender in the team"],
   ["1 to 3", "A part of the device number"],
   ["4 to 8", "The number of the message, which is never used twice"],
-  ["9 to 18", "Latitude, longitude and the age of the position (encrypted)"],
+  [
+    "9 to 18",
+    "Latitude, longitude and the age of the position, or the radius of the circle when it is an estimate (encrypted)",
+  ],
   ["19 to 20", "A call for help, and how exact the clock is (encrypted)"],
   ["21 to 22", "Whose call this confirms (encrypted)"],
   ["23", "A count of the messages, which shows how many were missed (encrypted)"],

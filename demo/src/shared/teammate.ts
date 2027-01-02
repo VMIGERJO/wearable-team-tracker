@@ -11,6 +11,8 @@ export interface Teammate {
   hasPlace: boolean;
   /** Seconds since the teammate was there. */
   age: number;
+  /** In metres, of the circle around an estimated place. Undefined when GPS gave it. */
+  radius: number | undefined;
   /** In metres. Undefined when one of the two has no position. */
   distance: number | undefined;
   /** Degrees from north. */

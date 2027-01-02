@@ -72,6 +72,24 @@
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+.walk-map .guess {
+  fill: none;
+  stroke: var(--second);
+  stroke-width: 3;
+  stroke-dasharray: 3 5;
+  stroke-linejoin: round;
+}
+.walk-map .doubt {
+  fill: color-mix(in srgb, var(--second) 14%, transparent);
+  stroke: var(--second);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.walk-map .estimate {
+  fill: var(--panel);
+  stroke: var(--second);
+  stroke-width: 3;
+}
 .walk-map .followed {
   fill: none;
   stroke: var(--text);
@@ -132,6 +150,11 @@
 .plot .grid {
   stroke: var(--line);
 }
+.plot .circle {
+  fill: color-mix(in srgb, var(--second) 14%, transparent);
+  stroke: var(--second);
+  stroke-width: 2;
+}
 .plot .data {
   fill: none;
   stroke: var(--data);
@@ -162,6 +185,18 @@
   width: 1.75rem;
   height: 0;
   border-top: 3px solid var(--data);
+}
+.legend .guess::before {
+  width: 1.75rem;
+  height: 0;
+  border-top: 3px dotted var(--second);
+}
+.legend .doubt::before {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--second);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--second) 14%, transparent);
 }
 .legend .followed::before {
   width: 1.75rem;

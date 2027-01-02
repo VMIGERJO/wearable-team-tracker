@@ -9,10 +9,25 @@ import { HundredCuts } from "./HundredCuts.tsx";
 import { Layout, Memory } from "./Memory.tsx";
 import { Motion } from "./Motion.tsx";
 import { RadioSettings, Team, TeamMessage } from "./Team.tsx";
-import { Try } from "./Try.tsx";
+import { type ThingName, Try } from "./Try.tsx";
 import type { WalkControl } from "./use-walk.ts";
 import type { Part } from "./views.ts";
 import { WalkMap } from "./WalkMap.tsx";
+import { WithoutGps } from "./WithoutGps.tsx";
+
+/** The things to try, next to the map that they change. */
+function WithMap(props: {
+  control: WalkControl;
+  things: readonly ThingName[];
+}): ComponentChildren {
+  const { control, things } = props;
+  return (
+    <div className="beside">
+      <Try control={control} things={things} />
+      <WalkMap state={control.state} world={control.world} />
+    </div>
+  );
+}
 
 /** What opens below the drawing for each part. */
 export function Details({
@@ -39,17 +54,15 @@ export function Details({
     case "motion":
       return (
         <>
+          <WithMap control={control} things={["gps", "back", "stand"]} />
+          <WithoutGps state={state} />
           <Motion state={state} />
-          <Try control={control} things={["stand"]} />
         </>
       );
     case "tracker":
       return (
         <>
-          <div className="beside">
-            <Try control={control} things={["wrong-turn", "back", "save", "straight"]} />
-            <WalkMap state={state} world={world} />
-          </div>
+          <WithMap control={control} things={["wrong-turn", "back", "save", "straight"]} />
           <Guide state={state} />
           <Folded title="The same program on several boards">
             <Boards />
@@ -69,10 +82,7 @@ export function Details({
     case "routes":
       return (
         <>
-          <div className="beside">
-            <Try control={control} things={["cable", "copy", "erase", "power"]} />
-            <WalkMap state={state} world={world} />
-          </div>
+          <WithMap control={control} things={["cable", "copy", "erase", "power"]} />
           <Exchange state={state} />
         </>
       );

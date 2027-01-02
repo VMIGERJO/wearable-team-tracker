@@ -76,8 +76,9 @@ export function Motion({ state }: { state: Snapshot }): ComponentChildren {
       </dl>
       <p>
         The compass is off by some degrees: it points to magnetic north, and metal nearby pulls
-        at it. The arrow that shows the way uses it as it is. The steps are only stored with the
-        track. In milestone 6 both take over when GPS is gone.
+        at it. The tracker knows how far magnetic north is from true north at this place and
+        date, from the World Magnetic Model, and the arrow on its screen takes that into
+        account.
       </p>
     </section>
   );

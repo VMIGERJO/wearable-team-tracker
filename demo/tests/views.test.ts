@@ -53,15 +53,22 @@ test("TT-15: the table of boards has the parts that the code has", () => {
 
 test("the track on the map has a gap where the power or the position was missing", () => {
   const place = { east: 1, north: 2 };
-  const part = (time: number, points: TrackPart["points"]): TrackPart => ({
+  const part = (time: number, points: TrackPart["points"], radius?: number): TrackPart => ({
     slot: 0,
     time,
     clockWasSet: true,
     points,
     steps: 0,
     heading: undefined,
+    radius,
   });
   expect(trackLines([part(0, [place, place]), part(4, [place])])).toHaveLength(1);
   expect(trackLines([part(0, [place, place]), part(60, [place])])).toHaveLength(2);
   expect(trackLines([part(0, [place, undefined, place])])).toHaveLength(2);
+  const mixed = trackLines([part(0, [place]), part(2, [place, place], 20), part(6, [place])]);
+  expect(mixed.map(({ isEstimated, places }) => [isEstimated, places.length])).toEqual([
+    [false, 1],
+    [true, 4],
+    [false, 1],
+  ]);
 });

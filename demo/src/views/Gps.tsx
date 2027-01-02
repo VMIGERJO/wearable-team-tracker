@@ -71,7 +71,8 @@ export function Gps({ state }: { state: Snapshot }): ComponentChildren {
       <p>
         The tracker refuses a position when nobody could have got there on foot: more than 8 m
         for each second since the last good one, plus a margin of 25 m. A jump that lasts long
-        enough is believed after a while, and a slow drift is not noticed at all.
+        enough is believed after a while, and a slow drift is not noticed at all. While it
+        refuses positions, the tracker estimates its own from steps and compass.
       </p>
     </section>
   );

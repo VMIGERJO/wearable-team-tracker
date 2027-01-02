@@ -22,6 +22,8 @@ export interface TrackPart {
   steps: number;
   /** Hundredths of a degree from magnetic north. */
   heading: number | undefined;
+  /** Metres around the points, when they are estimates. Undefined when they come from GPS. */
+  radius: number | undefined;
 }
 
 /** A place that the device stored to go back to. */
