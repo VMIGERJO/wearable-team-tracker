@@ -48,7 +48,7 @@ To see the app's map on your own computer, put a map file in the local bucket of
 
 ## Publishing
 
-Cloudflare builds every push to `main` and publishes it only if the C++ tests and `bun run check` pass. Otherwise the old version stays online.
+GitHub runs the C++ tests and `bun run check` on every push. On `main` it then sends the site to Cloudflare, but only if both pass. Otherwise the old version stays online. The steps are in `.github/workflows/check.yml`. They need a Cloudflare token as the secret `CLOUDFLARE_API_TOKEN`, and the variable `CLOUDFLARE_ACCOUNT_ID`.
 
 ## After a milestone
 
