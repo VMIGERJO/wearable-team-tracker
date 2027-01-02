@@ -66,6 +66,7 @@ RecordStatus TrackRecorder::Mount(SlotSink* sink) {
     walk_ = tail.walk;
     saved_ = tail.saved;
     part_ = {};
+    heard_ = {};
     return Translate(status);
 }
 
@@ -82,6 +83,7 @@ RecordStatus TrackRecorder::Start(const PointTime& time) {
         recording_ = true;
         saved_ = 0;
         part_ = {};
+        heard_ = {};
     }
     return status;
 }
@@ -94,9 +96,10 @@ RecordStatus TrackRecorder::Stop(const PointTime& time) {
     if (log_.FreeSlots() == 0) {
         recording_ = false;
         part_ = {};
+        heard_ = {};
         return RecordStatus::kOk;
     }
-    if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
+    if (const RecordStatus status = StoreWaiting(); status != RecordStatus::kOk) {
         return status;
     }
     if (log_.FreeSlots() == 0) {
@@ -121,7 +124,7 @@ RecordStatus TrackRecorder::SavePoint(const PointTime& time, const Position& pos
     if (saved_ == 255) {
         return RecordStatus::kFull;
     }
-    if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
+    if (const RecordStatus status = StoreWaiting(); status != RecordStatus::kOk) {
         return status;
     }
     SavedPoint point;
@@ -166,7 +169,30 @@ RecordStatus TrackRecorder::Add(const PointTime& time, const TrackPoint& point, 
     }
     part_.radius = std::max(part_.radius, point.radius);
     Gather(steps, heading);
-    return part_.count == kPointsPerSlot ? StorePart() : RecordStatus::kOk;
+    return part_.count == kPointsPerSlot ? StoreWaiting() : RecordStatus::kOk;
+}
+
+RecordStatus TrackRecorder::AddHeard(const PointTime& time, const HeardMessage& message) {
+    if (!recording_) {
+        return RecordStatus::kNotStarted;
+    }
+    const bool belongs = heard_.count < HeardPair::kMost &&
+                         time.clock_was_set == heard_.clock_was_set && time.seconds >= heard_.time &&
+                         time.seconds - heard_.time <= HeardPair::kMostBetween;
+    if (heard_.count > 0 && !belongs) {
+        if (const RecordStatus status = StoreHeard(); status != RecordStatus::kOk) {
+            return status;
+        }
+    }
+    if (heard_.count == 0) {
+        heard_.walk = walk_;
+        heard_.time = time.seconds;
+        heard_.clock_was_set = time.clock_was_set;
+    }
+    heard_.between = time.seconds - heard_.time;
+    heard_.messages[heard_.count] = message;
+    ++heard_.count;
+    return heard_.count == HeardPair::kMost ? StoreHeard() : RecordStatus::kOk;
 }
 
 RecordStatus TrackRecorder::Erase() {
@@ -180,6 +206,7 @@ RecordStatus TrackRecorder::EraseAnyway() {
     recording_ = false;
     saved_ = 0;
     part_ = {};
+    heard_ = {};
     return Translate(log_.EraseAll());
 }
 
@@ -210,6 +237,22 @@ void TrackRecorder::Gather(std::uint32_t steps, const std::uint16_t* heading) {
     const float average = std::atan2(heading_east_, heading_north_) / kRadiansPerHundredth;
     part_.heading = static_cast<std::uint16_t>(
         std::lround(average < 0.0F ? average + 36000.0F : average) % 36000);
+}
+
+RecordStatus TrackRecorder::StoreWaiting() {
+    const RecordStatus status = StorePart();
+    return status == RecordStatus::kOk ? StoreHeard() : status;
+}
+
+RecordStatus TrackRecorder::StoreHeard() {
+    if (heard_.count == 0) {
+        return RecordStatus::kOk;
+    }
+    const RecordStatus status = Store(Encode(heard_));
+    if (status == RecordStatus::kOk) {
+        heard_ = {};
+    }
+    return status;
 }
 
 RecordStatus TrackRecorder::StorePart() {

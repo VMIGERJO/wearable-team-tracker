@@ -42,6 +42,12 @@ RecordStatus Tracker::SavePoint() {
     return recorder_.SavePoint(Time(), here_.position);
 }
 
+void Tracker::OnHeard(const HeardMessage& message) {
+    if (recorder_.IsRecording()) {
+        recorder_.AddHeard(Time(), message);
+    }
+}
+
 // A power cut can stop an erase halfway. The oldest walks are then still there, and the last of them
 // may have lost its end. Going on with that walk would hide the new points behind a walk that the
 // routes app already has. So what was meant to go, goes now.

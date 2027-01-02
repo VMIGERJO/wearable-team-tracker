@@ -56,6 +56,9 @@ public:
     // The message is out after its airtime. Time does not move here, so others can go on.
     bool Send(std::size_t radio, const device_kit::Message& message);
     bool Receive(std::size_t radio, device_kit::Message& message);
+    // Of the message that Receive gave last. The chip's datasheet gives the noise and how far below
+    // it each spreading factor still works.
+    team_tracker::Signal SignalOf(std::size_t radio) const { return radios_.at(radio).read_signal; }
     // Someone else, close to everyone, sends this.
     void Intrude(const device_kit::Message& message);
 
@@ -75,10 +78,14 @@ private:
         team_tracker::RadioSetting setting = team_tracker::kRadioSettings[0];
         std::uint64_t setting_since = 0;
         std::optional<device_kit::Message> arrived;
+        team_tracker::Signal signal;
+        team_tracker::Signal read_signal;
     };
     // By how much the signal is stronger than it has to be, in decibels. Negative is too weak.
     double Margin(const Transmission& transmission, std::size_t to) const;
-    Fate FateOf(const Transmission& transmission, std::size_t radio);
+    Fate FateOf(const Transmission& transmission, std::size_t radio, double& fading);
+    team_tracker::Signal SignalAt(const Transmission& transmission, std::size_t to,
+                                  double fading) const;
 
     Noise noise_;
     std::uint64_t now_ = 0;
@@ -107,6 +114,10 @@ public:
     }
     bool Use(const team_tracker::RadioSetting& setting) override {
         net_.Use(number_, setting);
+        return true;
+    }
+    bool ReadSignal(team_tracker::Signal& signal) override {
+        signal = net_.SignalOf(number_);
         return true;
     }
     int fail_sends = 0;

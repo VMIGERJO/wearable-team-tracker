@@ -175,6 +175,7 @@ public:
         radio_use(setting.frequency_hz, setting.power_dbm, setting.lora.spreading_factor);
         return true;
     }
+    bool ReadSignal(Signal&) override { return false; }
 };
 
 class SosDown : public Buttons {
@@ -295,7 +296,7 @@ TO_PAGE(read_new) int read_new() {
         } else if (KindOf(slot) == SlotKind::kSaved) {
             const SavedPoint saved = DecodeSaved(slot);
             on_saved(number, saved.position.latitude, saved.position.longitude);
-        } else {
+        } else if (KindOf(slot) == SlotKind::kPart) {
             Report(DecodePart(slot), number);
         }
     }

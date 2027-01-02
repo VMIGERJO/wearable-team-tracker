@@ -15,6 +15,8 @@ public:
             marks.push_back(team_tracker::DecodeMark(slot));
         } else if (team_tracker::KindOf(slot) == team_tracker::SlotKind::kSaved) {
             saved.push_back(team_tracker::DecodeSaved(slot));
+        } else if (team_tracker::KindOf(slot) == team_tracker::SlotKind::kHeard) {
+            heard.push_back(team_tracker::DecodeHeard(slot));
         } else {
             parts.push_back(team_tracker::DecodePart(slot));
         }
@@ -39,6 +41,7 @@ public:
     std::vector<team_tracker::WalkMark> marks;
     std::vector<team_tracker::TrackPart> parts;
     std::vector<team_tracker::SavedPoint> saved;
+    std::vector<team_tracker::HeardPair> heard;
 };
 
 // A route that the code of the routes app made. simulation/routes/README.md tells how.

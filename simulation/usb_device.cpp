@@ -143,6 +143,10 @@ int main(int count, char** arguments) {
     }
     devices.numbers = &numbers;
     Tracker tracker(devices, HostSha256, kDevice);
+    team.members[0]->heard = &tracker;
+    if (!team.members[0]->SwitchOn()) {
+        return 1;
+    }
     const auto guide = std::make_unique<Guide>();
     SafeStore routes(route_flash);
     Terminal terminal(static_cast<std::size_t>(pull_after));

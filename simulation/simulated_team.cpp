@@ -63,6 +63,7 @@ bool SimulatedMember::SwitchOn() {
     TeamDevices devices{crystal_, radio, keys, memory, setup};
     devices.pulse = parts_.gps ? &pulse_ : nullptr;
     devices.buttons = parts_.sos_button ? &buttons_ : nullptr;
+    devices.heard = heard;
     team_ = std::make_unique<team_tracker::Team>(devices, sha256_, cipher_, device_id_);
     return team_->Boot();
 }

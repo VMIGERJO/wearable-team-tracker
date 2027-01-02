@@ -40,11 +40,19 @@ inline constexpr std::array<RadioSetting, kSettings + 1> kRadioSettings{{
     {869'525'000, Band::kStrong, 22, {7}},
 }};
 
+// How well a message arrived.
+struct Signal {
+    std::int16_t strength_dbm = 0;
+    std::int8_t to_noise = 0;  // in quarters of a decibel. LoRa still works well below zero
+};
+
 // A radio that can change its settings.
 class TeamRadio : public device_kit::Radio {
 public:
     // For all messages from now on, in both directions. Returns false if the chip failed.
     virtual bool Use(const RadioSetting& setting) = 0;
+    // Of the message that Receive gave last. Returns false if the chip can't tell.
+    virtual bool ReadSignal(Signal& signal) = 0;
 };
 
 }  // namespace team_tracker

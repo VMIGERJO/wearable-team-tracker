@@ -38,6 +38,7 @@ void WayBack::OnSlot(const device_kit::SlotBytes& slot) {
         case SlotKind::kPart:
             Add(DecodePart(slot));
             break;
+        case SlotKind::kHeard:
         case SlotKind::kUnknown:
             break;
     }

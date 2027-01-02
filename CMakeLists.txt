@@ -92,6 +92,7 @@ foreach(BOARD_FILE ${BOARDS})
     tests/frame_test.cpp
     tests/guide_test.cpp
     tests/guided_walk_test.cpp
+    tests/heard_test.cpp
     tests/jump_check_test.cpp
     tests/line_test.cpp
     tests/magnetic_north_test.cpp

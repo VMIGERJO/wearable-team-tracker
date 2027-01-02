@@ -52,4 +52,4 @@ To check that the tests can fail, 26 faults were put in the device code one at a
 - Running, stairs, and carrying the device another way than it was learned.
 - How long the calculations take on a chip. They were only run on a laptop.
 - Turning the device around to calibrate the compass. That comes with the drivers in M8.
-- The routes app, which skips the new kind of slot and shows a gap there.
+- The routes app showed a gap there when this was written. Since 2 January 2027 it draws the estimated parts dashed.

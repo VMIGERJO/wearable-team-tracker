@@ -5,6 +5,7 @@
 #include "team_tracker/activity.hpp"
 #include "team_tracker/dead_reckoning.hpp"
 #include "team_tracker/devices.hpp"
+#include "team_tracker/heard.hpp"
 #include "team_tracker/jump_check.hpp"
 #include "team_tracker/step_counter.hpp"
 #include "team_tracker/track_recorder.hpp"
@@ -24,7 +25,7 @@ struct TrackerDevices {
 };
 
 // The device as it is worn: it reads the sensors and records the track.
-class Tracker {
+class Tracker : public HeardSink {
 public:
     Tracker(const TrackerDevices& devices, device_kit::Sha256 sha256, std::uint64_t device_id)
         : devices_(devices), recorder_(devices.flash, sha256, device_id) {}
@@ -37,6 +38,9 @@ public:
     // Saves the place of this second, to go back to. Returns kNotStarted without a position from
     // GPS. An estimate could send the wearer to the wrong place later, when GPS works again.
     RecordStatus SavePoint();
+
+    // Stores how well a message of a teammate arrived (TT-18). Between two walks it does nothing.
+    void OnHeard(const HeardMessage& message) override;
 
     // For the exchange with the routes app (TT-13). Both return kOk when there is nothing to do.
     RecordStatus EndWalk();

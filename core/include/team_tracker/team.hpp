@@ -10,6 +10,7 @@
 #include "device_kit/radio_keys.hpp"
 #include "device_kit/sealed_message.hpp"
 #include "team_tracker/devices.hpp"
+#include "team_tracker/heard.hpp"
 #include "team_tracker/radio_choice.hpp"
 #include "team_tracker/route_share.hpp"
 #include "team_tracker/safe_store.hpp"
@@ -33,6 +34,7 @@ struct TeamDevices {
     device_kit::FlashDevice& setup;
     SecondPulse* pulse = nullptr;
     Buttons* buttons = nullptr;
+    HeardSink* heard = nullptr;
 };
 
 // One line of the list of teammates on the screen (TT-01).
@@ -198,8 +200,10 @@ private:
     void Receive(std::uint64_t now);
     void TakePiece(const device_kit::Message& sealed, std::uint64_t now);
     static void AddToTrail(Teammate& mate, const TrailPoint& point);
-    void CountPositions(Teammate& mate, const TeamMessage& message, std::uint64_t now);
-    void Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t now);
+    void Report(std::uint8_t sender, const TeamMessage* message, std::uint8_t missed);
+    // Returns how many messages were lost before this one, as in HeardMessage.
+    std::uint8_t CountPositions(Teammate& mate, const TeamMessage& message, std::uint64_t now);
+    std::uint8_t Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t now);
     bool HasMoved() const;
     bool MustSend(std::uint64_t now);
     void Send(std::uint64_t now);

@@ -8,7 +8,9 @@ docs/usb.md describes the messages. Needs Python 3.9 or later and pyserial.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
+import io
 import json
 import math
 import secrets
@@ -41,6 +43,8 @@ SLOT = 32
 ROUTE_PART_SIZE = 1000
 MOST_POINTS = 800
 METRES_PER_DEGREE = 111_195.1
+# The table in core/include/team_tracker/team_radio.hpp: megahertz and spreading factor.
+RADIO_SETTINGS = ((868.3, 9), (869.525, 9), (869.525, 10), (869.525, 7))
 
 
 class TrackerError(Exception):
@@ -335,6 +339,99 @@ def saved_places(walk: bytes) -> list[tuple[float, float]]:
     return out
 
 
+@dataclass
+class Heard:
+    """A message of a teammate, as it arrived (TT-18)."""
+
+    time: int
+    clock_was_set: bool
+    sender: int
+    setting: int
+    power: int  # dBm
+    strength: Optional[int]  # dBm
+    to_noise: Optional[float]  # dB
+    missed: Optional[int]  # messages of this sender since the one before
+    place: Optional[tuple[float, float]]  # of the sender
+    is_estimated: bool
+
+
+def heard_in(walk: bytes) -> list[Heard]:
+    out = []
+    for at in range(0, len(walk), SLOT):
+        slot = walk[at : at + SLOT]
+        if slot[0] != 0x7A or slot[1] != 0x16:
+            continue
+        (start,) = struct.unpack("<I", slot[4:8])
+        for i in range(slot[2] & 0x1F):
+            who, strength, to_noise, missed = struct.unpack("<BBbB", slot[8 + 11 * i : 12 + 11 * i])
+            rest = int.from_bytes(slot[12 + 11 * i : 19 + 11 * i], "little")
+            latitude = (rest >> 5 & 0x1FFFFFF) / 1e5 - 90
+            longitude = (rest >> 30 & 0x3FFFFFF) / 1e5 - 180
+            out.append(
+                Heard(
+                    time=start + i * slot[3],
+                    clock_was_set=bool(slot[2] & 0x20),
+                    sender=who & 0xF,
+                    setting=who >> 4 & 3,
+                    power=rest & 0x1F,
+                    strength=-strength if missed & 0x80 else None,
+                    to_noise=to_noise / 4 if missed & 0x80 else None,
+                    missed=None if missed & 0x7F == 0x7F else missed & 0x7F,
+                    place=(latitude, longitude) if who & 0x80 else None,
+                    is_estimated=bool(who & 0x40),
+                )
+            )
+    return out
+
+
+def metres_between(a: tuple[float, float], b: tuple[float, float]) -> float:
+    east = (b[1] - a[1]) * math.cos(math.radians(a[0]))
+    return math.hypot(b[0] - a[0], east) * METRES_PER_DEGREE
+
+
+def to_csv(heard: list[Heard], points: list[Point]) -> str:
+    """One line for each message. The distance needs a point of the own track from about the same
+    moment."""
+    out = io.StringIO()
+    table = csv.writer(out, lineterminator="\n")
+    table.writerow(
+        "time sender strength_dbm snr_db missed mhz spreading_factor power_dbm latitude longitude "
+        "estimated own_latitude own_longitude distance_m".split()
+    )
+    at = 0
+    for one in heard:
+        own: Optional[Point] = None
+        if one.clock_was_set and points:
+            while at + 1 < len(points) and points[at + 1].time <= one.time:
+                at += 1
+            if abs(points[at].time - one.time) <= 10:
+                own = points[at]
+        mhz, factor = RADIO_SETTINGS[one.setting]
+        distance = (
+            round(metres_between((own.latitude, own.longitude), one.place))
+            if own and one.place
+            else None
+        )
+        table.writerow(
+            [
+                iso(one.time) if one.clock_was_set else "",
+                one.sender,
+                one.strength,
+                one.to_noise,
+                one.missed,
+                mhz,
+                factor,
+                one.power,
+                *(f"{x:.5f}" for x in one.place or ()),
+                *(("", "") if one.place is None else ()),
+                int(one.is_estimated),
+                *((f"{own.latitude:.6f}", f"{own.longitude:.6f}") if own else ("", "")),
+                distance,
+            ]
+        )
+    return out.getvalue()
+
+
 def iso(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -468,6 +565,10 @@ def copy_walks(tracker: Tracker, folder: Path, erase: bool, end: bool) -> list[P
             text = to_gpx(points, f"Walk {walk.number}", saved_places(data))
             part.write_text(text, encoding="utf-8")
             part.replace(path)
+            if heard := heard_in(data):
+                signals = path.with_suffix(".signals.csv")
+                signals.write_text(to_csv(heard, points), encoding="utf-8")
+                print(f"{len(heard)} messages of teammates: {signals}")
             print(f"Walk {walk.number}, {len(points)} points: {path}")
         files.append(path)
     if erase:

@@ -5,6 +5,11 @@
 
 namespace {
 constexpr std::uint64_t kHour = 3'600'000'000;
+constexpr double kPerStep = 2.6;  // from the datasheet of the SX1262: 13 dB from factor 7 to 12
+// In 125 kHz, with the noise of the receiver itself.
+constexpr double kNoiseDbm = -118;
+constexpr double kLeastToNoise = -12.5;  // for a spreading factor of 9
+constexpr double kMostToNoise = 12;      // more than this the chip hardly reports
 }
 
 std::size_t SimulatedNet::AddRadio() {
@@ -14,7 +19,6 @@ std::size_t SimulatedNet::AddRadio() {
 
 double SimulatedNet::Margin(const Transmission& transmission, std::size_t to) const {
     constexpr double kLossPerTenfold = 35;
-    constexpr double kPerStep = 2.6;  // from the datasheet of the SX1262: 13 dB from factor 7 to 12
     const RadioState& a = radios_.at(transmission.from);
     const RadioState& b = radios_.at(to);
     const double distance =
@@ -23,6 +27,19 @@ double SimulatedNet::Margin(const Transmission& transmission, std::size_t to) co
     return transmission.setting.power_dbm - usual.power_dbm +
            kPerStep * (transmission.setting.lora.spreading_factor - usual.lora.spreading_factor) +
            kLossPerTenfold * std::log10(range_ / distance);
+}
+
+team_tracker::Signal SimulatedNet::SignalAt(const Transmission& transmission, std::size_t to,
+                                            double fading) const {
+    // A higher factor does not make the signal stronger. It makes do with less.
+    const int steps = transmission.setting.lora.spreading_factor -
+                      team_tracker::kRadioSettings[0].lora.spreading_factor;
+    const double to_noise = kLeastToNoise + Margin(transmission, to) + fading - kPerStep * steps;
+    team_tracker::Signal signal;
+    signal.strength_dbm = static_cast<std::int16_t>(std::lround(std::max(kNoiseDbm + to_noise, -255.0)));
+    signal.to_noise = static_cast<std::int8_t>(
+        std::lround(4 * std::clamp(to_noise, -32.0, kMostToNoise)));
+    return signal;
 }
 
 void SimulatedNet::Use(std::size_t radio, const team_tracker::RadioSetting& setting) {
@@ -49,10 +66,12 @@ void SimulatedNet::Advance(std::uint64_t micros) {
             if (radio == transmission.from) {
                 continue;
             }
-            const Fate fate = FateOf(transmission, radio);
+            double fading = 0;
+            const Fate fate = FateOf(transmission, radio, fading);
             ++fates_.at(static_cast<std::size_t>(fate));
             if (fate == Fate::kHeard) {
                 radios_[radio].arrived = transmission.message;
+                radios_[radio].signal = SignalAt(transmission, radio, fading);
             }
             if (on_fate) {
                 on_fate(transmission, radio, fate);
@@ -64,7 +83,8 @@ void SimulatedNet::Advance(std::uint64_t micros) {
                       in_the_air_.end());
 }
 
-SimulatedNet::Fate SimulatedNet::FateOf(const Transmission& transmission, std::size_t radio) {
+SimulatedNet::Fate SimulatedNet::FateOf(const Transmission& transmission, std::size_t radio,
+                                        double& fading) {
     const auto same = [](const team_tracker::RadioSetting& a, const team_tracker::RadioSetting& b) {
         return a.frequency_hz == b.frequency_hz &&
                a.lora.spreading_factor == b.lora.spreading_factor;
@@ -78,7 +98,7 @@ SimulatedNet::Fate SimulatedNet::FateOf(const Transmission& transmission, std::s
         receiver.setting_since > transmission.start) {
         return Fate::kOtherSetting;
     }
-    const double fading = fading_ > 0 ? fading_ * noise_.Normal() : 0;
+    fading = fading_ > 0 ? fading_ * noise_.Normal() : 0;
     if (Margin(transmission, radio) + fading < 0) {
         return Fate::kTooFar;
     }
@@ -109,6 +129,7 @@ bool SimulatedNet::Receive(std::size_t radio, device_kit::Message& message) {
         return false;
     }
     message = *arrived;
+    radios_[radio].read_signal = radios_[radio].signal;
     arrived.reset();
     return true;
 }

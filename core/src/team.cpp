@@ -210,8 +210,27 @@ void Team::Receive(std::uint64_t now) {
             slots_.FromTeammate(now - airtime, sender, airtime, message.round, message.time,
                                 setup_.own, now);
         }
-        Take(sender, message, now);
+        Report(sender, &message, Take(sender, message, now));
     }
+}
+
+// The power follows from the setting, because the whole team has the same table (TT-18).
+void Team::Report(std::uint8_t sender, const TeamMessage* message, std::uint8_t missed) {
+    if (devices_.heard == nullptr || tuned_ == kNotTuned) {
+        return;
+    }
+    HeardMessage heard;
+    heard.sender = sender;
+    heard.setting = tuned_;
+    heard.power_dbm = static_cast<std::uint8_t>(kRadioSettings[tuned_].power_dbm);
+    heard.has_signal = devices_.radio.ReadSignal(heard.signal);
+    heard.missed = missed;
+    if (message != nullptr && message->has_position) {
+        heard.has_position = true;
+        heard.is_estimated = message->is_estimated;
+        heard.position = message->position;
+    }
+    devices_.heard->OnHeard(heard);
 }
 
 void Team::TakePiece(const device_kit::Message& sealed, std::uint64_t now) {
@@ -224,6 +243,7 @@ void Team::TakePiece(const device_kit::Message& sealed, std::uint64_t now) {
         return;
     }
     others_pieces_at_ = now;
+    Report(sender, nullptr, HeardMessage::kNotKnown);
     if (piece.to == kEveryone || piece.to == setup_.own) {
         receiver_.Take(sender, piece);
     }
@@ -242,7 +262,7 @@ void Team::AddToTrail(Teammate& mate, const TrailPoint& point) {
 }
 
 // The numbers of the messages tell which ones were lost. Their positions may be in this one.
-void Team::CountPositions(Teammate& mate, const TeamMessage& message, std::uint64_t now) {
+std::uint8_t Team::CountPositions(Teammate& mate, const TeamMessage& message, std::uint64_t now) {
     std::uint8_t missed = 0;
     // After a restart the numbers say nothing, and after half an hour they may have gone round.
     const bool goes_on = mate.was_heard && mate.session == message.session &&
@@ -255,8 +275,10 @@ void Team::CountPositions(Teammate& mate, const TeamMessage& message, std::uint6
     mate.is_from_before = false;
     mate.session = message.session;
     mate.sequence = message.sequence;
+    const std::uint8_t known =
+        goes_on ? std::min(missed, HeardMessage::kMostMissed) : HeardMessage::kNotKnown;
     if (!message.has_position) {
-        return;
+        return known;
     }
     const auto before = [](std::uint64_t moment, std::uint32_t seconds) {
         return moment - std::min<std::uint64_t>(moment, seconds * kSecond);
@@ -278,11 +300,12 @@ void Team::CountPositions(Teammate& mate, const TeamMessage& message, std::uint6
         mate.repaired += repaired;
         mate.missing += missed - repaired;
     }
+    return known;
 }
 
-void Team::Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t now) {
+std::uint8_t Team::Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t now) {
     Teammate& mate = mates_[sender - 1U];
-    CountPositions(mate, message, now);
+    const std::uint8_t missed = CountPositions(mate, message, now);
     heard_any_at_ = now;
     if (message.misses_some) {
         choice_.SomeoneMisses(now);
@@ -310,6 +333,7 @@ void Team::Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t n
         confirmed_by_ = sender;
         SetSos(SosState::kConfirmed, sos_id_);
     }
+    return missed;
 }
 
 bool Team::HasMoved() const {

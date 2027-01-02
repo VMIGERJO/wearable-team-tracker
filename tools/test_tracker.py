@@ -5,6 +5,7 @@ Needs the build of the C++ code: USB_DEVICE=build/usb_device python3 -m unittest
 
 from __future__ import annotations
 
+import csv
 import math
 import os
 import struct
@@ -81,6 +82,26 @@ class WithDevice(unittest.TestCase):
         comments = [c.text for c in root.findall(".//g:trkpt/g:cmt", NAMESPACE)]
         self.assertEqual(len(comments), sum(p.radius is not None for p in points))
         self.assertEqual(comments[-1], f"Estimated without GPS, within {points[-1].radius} m")
+
+    def test_tt18_copies_how_well_each_message_arrived(self) -> None:
+        tracker = self.start(1200, team="team")
+        with tempfile.TemporaryDirectory() as name:
+            (file,) = tool.copy_walks(tracker, Path(name), erase=False, end=True)
+            with file.with_suffix(".signals.csv").open(encoding="utf-8") as table:
+                rows = list(csv.DictReader(table))
+        # Two teammates who send about every 50 seconds.
+        self.assertGreater(len(rows), 40)
+        self.assertEqual({row["sender"] for row in rows}, {"2", "3"})
+        self.assertEqual({(row["mhz"], row["power_dbm"]) for row in rows},
+                         {("868.3", "14"), ("869.525", "22")})
+        for row in rows:
+            self.assertRegex(row["time"], "^2027-01-04T09:")
+            self.assertLess(int(row["strength_dbm"]), -40)
+        placed = [row for row in rows if row["latitude"] and row["distance_m"]]
+        self.assertGreater(len(placed), 35)
+        # They started 200 and 400 metres further along the path.
+        self.assertTrue(all(50 < int(row["distance_m"]) < 600 for row in placed))
+        self.assertEqual([row["missed"] for row in rows].count(""), 2)
 
     def test_tt13_goes_on_after_every_pulled_cable(self) -> None:
         whole = self.start(1200)

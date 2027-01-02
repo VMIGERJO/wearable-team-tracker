@@ -45,6 +45,10 @@ public:
     RecordStatus Add(const PointTime& time, const TrackPoint& point, std::uint32_t steps,
                      const std::uint16_t* heading);
 
+    // A message of a teammate that arrived now (TT-18). It is stored together with the next one or
+    // with the next part of the track, so a power cut loses no more of these than of the track.
+    RecordStatus AddHeard(const PointTime& time, const HeardMessage& message);
+
     // Stores a place to go back to, and the waiting points before it. The first of a walk gets
     // number 1. There is room for 255.
     RecordStatus SavePoint(const PointTime& time, const Position& position);
@@ -65,7 +69,9 @@ public:
 private:
     bool BelongsToPart(const PointTime& time, const TrackPoint& point) const;
     void Gather(std::uint32_t steps, const std::uint16_t* heading);
+    RecordStatus StoreWaiting();
     RecordStatus StorePart();
+    RecordStatus StoreHeard();
     RecordStatus Store(device_kit::SlotBytes slot);
 
     device_kit::HashLog log_;
@@ -74,6 +80,7 @@ private:
     std::uint16_t walk_ = 0;
     std::uint8_t saved_ = 0;  // in this walk
     TrackPart part_;
+    HeardPair heard_;
     // The sum of the directions of all headings in the part. An average of the numbers themselves
     // would go wrong around north, between 359 and 1.
     float heading_north_ = 0.0F;

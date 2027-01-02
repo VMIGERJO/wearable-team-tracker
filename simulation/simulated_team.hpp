@@ -43,6 +43,7 @@ public:
     SimulatedFlash memory;
     SimulatedFlash setup;
     bool is_sos_down = false;
+    team_tracker::HeardSink* heard = nullptr;  // from the next SwitchOn on
     double crystal_error = 0;  // as a share: 20 ppm is 0.00002
 
 private:

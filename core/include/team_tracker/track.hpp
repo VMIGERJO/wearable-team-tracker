@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "device_kit/hash_log.hpp"
+#include "team_tracker/heard.hpp"
 #include "team_tracker/position.hpp"
 
 namespace team_tracker {
@@ -53,17 +54,33 @@ struct TrackPart {
     float radius = 0.0F;  // the largest, of an estimated part. That has no heading
 };
 
+// One or two messages of teammates (TT-18).
+struct HeardPair {
+    static constexpr std::size_t kMost = 2;
+    static constexpr std::uint32_t kMostBetween = 255;  // seconds
+
+    std::uint16_t walk = 0;
+    std::uint32_t time = 0;  // of the first
+    bool clock_was_set = false;
+    std::size_t count = 0;
+    std::uint32_t between = 0;  // seconds from the first to the second, at most kMostBetween
+    std::array<HeardMessage, kMost> messages{};
+};
+
 // The device's own 32 bytes of a slot. docs/track.md has the layout.
 device_kit::SlotBytes Encode(const WalkMark& mark);
 device_kit::SlotBytes Encode(const SavedPoint& saved);
 // Returns false when the points are too far apart for one slot.
 bool Encode(const TrackPart& part, device_kit::SlotBytes& slot);
 
-enum class SlotKind { kUnknown, kMark, kPart, kSaved };
+device_kit::SlotBytes Encode(const HeardPair& pair);
+
+enum class SlotKind { kUnknown, kMark, kPart, kSaved, kHeard };
 SlotKind KindOf(const device_kit::SlotBytes& slot);
 bool IsKnownSlot(const device_kit::SlotBytes& slot);
 WalkMark DecodeMark(const device_kit::SlotBytes& slot);
 SavedPoint DecodeSaved(const device_kit::SlotBytes& slot);
 TrackPart DecodePart(const device_kit::SlotBytes& slot);
+HeardPair DecodeHeard(const device_kit::SlotBytes& slot);
 
 }  // namespace team_tracker
