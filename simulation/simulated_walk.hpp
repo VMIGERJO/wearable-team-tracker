@@ -83,6 +83,7 @@ public:
     void SetStanding(bool standing) { standing_ = standing; }
     // On the back, without moving. Getting up takes no time.
     void SetLying(bool lying) { lying_ = lying; }
+    bool IsLying() const { return lying_; }
     void SetSpeed(double metres_per_second) { usual_speed_ = metres_per_second; }
     // Puts the walker at another part of the path, before the walk begins.
     void StartAt(double distance) { distance_ = distance; }
@@ -179,6 +180,30 @@ public:
 
 private:
     SimulatedWalk& walk_;
+};
+
+// The field of the earth at the place of the walker, in a device that has a magnet in it. It agrees
+// with the directions of gravity in SimulatedWalk::Measure.
+class SimulatedMagnetic : public team_tracker::MagneticSensor {
+public:
+    static constexpr double kLevel = 20;  // microtesla along the ground, about as in Belgium
+    static constexpr double kDown = 45;
+
+    explicit SimulatedMagnetic(SimulatedWalk& walk) : walk_(walk) {}
+    // Gives a new measurement at every second call: ten a second when it is called twenty times.
+    bool Read(team_tracker::Magnetic& field) override;
+    // What the chip would measure now.
+    team_tracker::Magnetic Now();
+
+    std::array<double, 3> magnet{14, -31, 22};  // what the device itself adds
+    bool is_turning = false;  // the wearer turns it in all directions
+    double bends = 0;         // as a share: iron close by, which makes the sphere an egg
+
+private:
+    SimulatedWalk& walk_;
+    Noise noise_{77};
+    std::uint32_t calls_ = 0;
+    std::uint32_t turned_ = 0;
 };
 
 class SimulatedCompass : public team_tracker::Compass {

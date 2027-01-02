@@ -358,6 +358,22 @@ bool Exchange::RoutePart(std::uint32_t offset, const std::uint8_t* data, std::si
     return !routes_.IsNewComplete() || FinishRoute(refusal);
 }
 
+bool Exchange::TakeOffer(const RouteReceiver& offer) {
+    if (!offer.IsComplete() ||
+        routes_.Begin(offer.Size(), offer.Crc()) != SafeStore::Status::kOk) {
+        return false;
+    }
+    std::array<std::uint8_t, 64> bytes{};
+    std::size_t count = 0;
+    while ((count = offer.Read(routes_.Received(), bytes.data(), bytes.size())) > 0) {
+        if (routes_.Add(bytes.data(), count) != SafeStore::Status::kOk) {
+            return false;
+        }
+    }
+    Refusal refusal = Refusal::kDamaged;
+    return routes_.IsNewComplete() && FinishRoute(refusal);
+}
+
 // The new route replaces the stored one only when it can be read.
 bool Exchange::FinishRoute(Refusal& refusal) {
     SafeStore::Status status = routes_.Check();

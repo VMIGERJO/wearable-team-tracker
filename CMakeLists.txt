@@ -35,15 +35,18 @@ add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wsh
 add_library(team_tracker_core STATIC
   core/src/activity.cpp
   core/src/activity_model.cpp
+  core/src/canvas.cpp
   core/src/course.cpp
   core/src/crc32.cpp
   core/src/dead_reckoning.cpp
   core/src/exchange.cpp
+  core/src/font.cpp
   core/src/frame.cpp
   core/src/guide.cpp
   core/src/jump_check.cpp
   core/src/line.cpp
   core/src/magnetic_north.cpp
+  core/src/pages.cpp
   core/src/position.cpp
   core/src/radio_choice.cpp
   core/src/route.cpp
@@ -58,10 +61,13 @@ add_library(team_tracker_core STATIC
   core/src/team_memory.cpp
   core/src/team_message.cpp
   core/src/team_setup.cpp
+  core/src/tilt_compass.cpp
   core/src/track.cpp
   core/src/track_recorder.cpp
   core/src/tracker.cpp
-  core/src/way_back.cpp)
+  core/src/way_back.cpp
+  core/src/wearable.cpp
+  core/src/words.cpp)
 target_include_directories(team_tracker_core PUBLIC core/include)
 target_link_libraries(team_tracker_core PUBLIC device_kit)
 # The logic can't use exceptions on the chip (TT-15).
@@ -70,8 +76,10 @@ target_compile_options(team_tracker_core PRIVATE -fno-exceptions)
 add_library(team_tracker_simulation STATIC
   simulation/recording.cpp
   simulation/simulated_net.cpp
+  simulation/simulated_screen.cpp
   simulation/simulated_team.cpp
   simulation/simulated_walk.cpp
+  simulation/simulated_wearable.cpp
   simulation/walks_without_gps.cpp)
 target_include_directories(team_tracker_simulation PUBLIC simulation)
 find_package(Threads REQUIRED)
@@ -97,6 +105,7 @@ foreach(BOARD_FILE ${BOARDS})
     tests/line_test.cpp
     tests/magnetic_north_test.cpp
     tests/no_chip_calls_test.cpp
+    tests/pages_test.cpp
     tests/parts_test.cpp
     tests/position_test.cpp
     tests/radio_choice_test.cpp
@@ -115,11 +124,13 @@ foreach(BOARD_FILE ${BOARDS})
     tests/team_message_test.cpp
     tests/team_setup_test.cpp
     tests/team_test.cpp
+    tests/tilt_compass_test.cpp
     tests/track_recorder_test.cpp
     tests/track_test.cpp
     tests/walk_test.cpp
     tests/walks_without_gps_test.cpp
-    tests/way_back_test.cpp)
+    tests/way_back_test.cpp
+    tests/words_test.cpp)
   target_include_directories(tests_${BOARD} PRIVATE boards/${BOARD} tests)
   target_compile_definitions(tests_${BOARD} PRIVATE
     SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}" BOARD_FOLDER="${BOARD}")
@@ -146,3 +157,9 @@ target_link_libraries(lose_gps PRIVATE
 # Writes what the activity model sees in a recording, to train it (TT-12).
 add_executable(activity_windows simulation/activity_windows.cpp)
 target_link_libraries(activity_windows PRIVATE team_tracker_simulation)
+
+# Draws the pictures in docs/screen.md (TT-16).
+add_executable(show_screens simulation/show_screens.cpp)
+target_compile_definitions(show_screens PRIVATE SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(show_screens PRIVATE
+  team_tracker_simulation device_kit_testing device_kit_psa)

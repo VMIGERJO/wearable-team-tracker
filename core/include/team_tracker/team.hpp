@@ -126,6 +126,8 @@ public:
     std::size_t Trail(std::uint8_t number, std::array<TrailPoint, kTrailPoints>& points) const;
     SosState Sos() const { return sos_; }
     std::uint8_t ConfirmedBy() const { return confirmed_by_; }  // 0 after a restart
+    // False when the chip refused its settings.
+    bool RadioWorks() const { return !IsSetUp() || tuned_ != kNotTuned; }
     TimeLevel Time() const { return slots_.Level(devices_.clock.NowMicros()); }
 
     // The index in kRadioSettings that the team uses now, apart from the common rounds.

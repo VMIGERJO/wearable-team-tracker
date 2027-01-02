@@ -31,7 +31,9 @@ public:
     virtual bool Read(Fix& fix) = 0;
 };
 
-// In thousandths of g, the acceleration by gravity. Lying still, the three together make 1,000.
+// In thousandths of g, the acceleration by gravity. Lying still, the three together make 1,000. Seen
+// from someone who wears the device and looks at it: x is to the right, y is forward, and z is up.
+// A device that lies flat and still measures 1,000 for z.
 struct Acceleration {
     std::int16_t x = 0;
     std::int16_t y = 0;
@@ -45,6 +47,20 @@ public:
     // Takes the samples since the last call, oldest first, and returns how many. The sensor chips
     // keep a few seconds of them, so the processor can sleep in between.
     virtual std::size_t Read(Acceleration* samples, std::size_t max) = 0;
+};
+
+// In hundredths of a microtesla, in the same three directions as Acceleration. The field of the
+// earth is about 5,000 in Belgium.
+struct Magnetic {
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+    std::int16_t z = 0;
+};
+
+class MagneticSensor : public Device {
+public:
+    // Returns false when there is nothing new.
+    virtual bool Read(Magnetic& field) = 0;
 };
 
 class Compass : public Device {
@@ -78,11 +94,18 @@ class Screen : public Device {
 public:
     virtual int Width() const = 0;
     virtual int Height() const = 0;
-    virtual void SetDot(int x, int y, bool dark) = 0;
-    // Shows the dots that were set. An e-paper screen takes a second or more for this.
+    // `ink` is a dot that stands out: lit on a screen that gives light, and black on paper.
+    virtual void SetDot(int x, int y, bool ink) = 0;
+    // Begins to show the dots that were set, and does not wait for it.
     virtual bool Refresh() = 0;
+    // E-paper takes a few seconds for a picture, and can't begin another one meanwhile.
+    virtual bool IsBusy() = 0;
+    // Paper keeps its picture without power. It is not redrawn all the time and never goes dark.
+    virtual bool IsPaper() const = 0;
+    virtual void Switch(bool on) = 0;
 };
 
+// On a board with one button both are the same one. See Pages.
 enum class Button : std::uint8_t { kSelect, kSos };
 
 class Buttons : public Device {

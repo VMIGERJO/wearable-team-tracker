@@ -303,6 +303,44 @@ bool SimulatedCompass::Read(std::uint16_t& heading) {
     return true;
 }
 
+bool SimulatedMagnetic::Read(team_tracker::Magnetic& field) {
+    ++calls_;
+    if (calls_ % 2 != 0) {
+        return false;
+    }
+    field = Now();
+    return true;
+}
+
+team_tracker::Magnetic SimulatedMagnetic::Now() {
+    using Vector = std::array<double, 3>;
+    Vector all{};
+    if (is_turning) {
+        // A line that winds from pole to pole over the sphere, in 20 seconds.
+        const double down = std::cos(turned_ * 0.0157);
+        const double round = turned_ * 0.35;
+        ++turned_;
+        const double strength = std::hypot(kLevel, kDown);
+        const double level = std::sqrt(1 - down * down);
+        all = {strength * level * std::cos(round), strength * level * std::sin(round),
+               strength * down};
+    } else {
+        const Vector right{0.98, -0.11, -0.16};
+        const Vector up = walk_.IsLying() ? Vector{0.0, 0.83, -0.56} : Vector{0.20, 0.55, 0.81};
+        const Vector forward = walk_.IsLying() ? Vector{0.19, -0.55, -0.81} : Vector{0.0, 0.826, -0.561};
+        const double heading = walk_.CompassDirection() * kRadians;
+        for (std::size_t i = 0; i < 3; ++i) {
+            all[i] = kLevel * (std::cos(heading) * forward[i] - std::sin(heading) * right[i]) -
+                     kDown * up[i];
+        }
+    }
+    all[0] *= 1 + bends;
+    const auto stored = [&](std::size_t i) {
+        return static_cast<std::int16_t>(std::lround(100 * (all[i] + magnet[i] + 0.4 * noise_.Normal())));
+    };
+    return {stored(0), stored(1), stored(2)};
+}
+
 bool SimulatedClock::Now(std::uint32_t& seconds) {
     is_set_ = is_set_ || walk_.HasFix();
     seconds = is_set_ ? kStartOfWalk + walk_.Seconds() : 0;

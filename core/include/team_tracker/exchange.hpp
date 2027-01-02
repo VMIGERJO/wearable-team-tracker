@@ -62,6 +62,9 @@ public:
     RouteStatus Boot();
     // Call often. Answers what came in. `now` is in seconds since power-on.
     void Poll(std::uint32_t now);
+    // Keeps the route of a teammate in the place of the own one, and follows it. Returns false when
+    // it is not complete or can't be read. The own route is then still there.
+    bool TakeOffer(const RouteReceiver& offer);
 
 private:
     // A message that is being written, lowest byte of each number first.
