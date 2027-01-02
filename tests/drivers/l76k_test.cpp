@@ -88,6 +88,15 @@ TEST_F(Gps, TT03_DoesNotGiveAnOldPulseTheNewSecond) {
     EXPECT_EQ(pulse.unix_seconds, kNoon);
 }
 
+TEST_F(Gps, TT03_DoesNotGiveAPulseTheSecondAfterIt) {
+    driver.OnPulse(time.now);  // without a sentence, and then the next pulse is missed
+    time.now += 1'300'000;
+    chip.Report(kNoon, &fix);
+    driver.Poll();
+    Pulse pulse;
+    EXPECT_FALSE(driver.Read(pulse));
+}
+
 TEST_F(Gps, TT07_TheClockRunsOnWithoutGps) {
     std::uint32_t now = 0;
     EXPECT_FALSE(driver.Now(now));

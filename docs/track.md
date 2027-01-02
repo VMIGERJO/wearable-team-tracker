@@ -80,7 +80,7 @@ The log in [device-kit](https://github.com/VMIGERJO/device-kit) finds the last w
 ## Known limits
 
 - A full log refuses new points and keeps the old ones. Walks that were copied to a computer can be [erased](usb.md#ending-and-erasing).
-- After a failed write the device tries once more. If the memory keeps failing, points are lost, and nothing on the device shows that yet.
+- After a failed write the device tries once more. If the memory keeps failing, points are lost, and the screen says that the track is not being stored.
 - The compass direction is stored as measured, without the correction for magnetic north.
 - When GPS comes and goes every few seconds, each change starts a new slot, and the memory fills faster.
-- How long reading the whole log takes after a restart is not measured on a chip.
+- After a restart the device reads the whole log. In the emulator that made the start about a second longer after a walk of 12 hours, and about 7 seconds with a full memory of 4 MB. A real flash chip can be slower.

@@ -69,6 +69,16 @@ TEST_F(PowerChip, TT01_SeesAPressThatIsOverAlready) {
     EXPECT_FALSE(driver.IsButtonDown());
 }
 
+TEST_F(PowerChip, TT16_NobodyHoldsTheButtonAfterALooseWire) {
+    ASSERT_TRUE(driver.Begin(0, false));
+    chip.Press(true);
+    EXPECT_TRUE(driver.IsButtonDown());
+    bus.chips.clear();
+    EXPECT_FALSE(driver.IsButtonDown());
+    bus.chips[0x34] = &chip;
+    EXPECT_FALSE(driver.IsButtonDown());
+}
+
 TEST_F(PowerChip, TT16_SaysThatItIsNotThere) {
     bus.chips.clear();
     EXPECT_FALSE(driver.Begin(0, false));

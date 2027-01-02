@@ -74,7 +74,7 @@ For what TT-12 asks, the model is no better than the rule. It is a little better
 
 - Eight people is few, and all but one of the nine in PAMAP2 are men, 27 years old on average.
 - The recordings come from another sensor than the one on the T-Beam Supreme, strapped tightly to the chest. A device that swings on a vest will measure something else.
-- The sensor of PAMAP2 measures up to 16 g. The driver in M8 has to choose a range that does not cut off the steps of a runner.
+- The sensor of PAMAP2 measures up to 16 g. The [driver](firmware.md#from-chip-to-logic) uses the same range on the T-Beam Supreme, so that the steps of a runner are not cut off. That has not been tried with the real chip.
 - Someone who leans back halfway is between upright and lying, and the answer can be either.
 - On a bicycle the answer is walking or upright.
 

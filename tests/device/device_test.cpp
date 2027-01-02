@@ -137,6 +137,34 @@ TEST_F(Device, TT16_GoesOnWithoutThePartsThatDoNotAnswer) {
     EXPECT_EQ(bench.starts.size(), 1U);
 }
 
+TEST_F(Device, TT16_TellsWhenOnlyTheCompassDoesNotAnswer) {
+    if (!board::kParts.compass) {
+        GTEST_SKIP() << board::kName << " has no compass";
+    }
+    bench.broken = {"magnet"};
+    Start();
+    ExpectShown("Compass broken: arrow only when walking");
+    EXPECT_EQ(Joined().find("Step sensor broken"), std::string::npos) << bench.screen.Text();
+}
+
+TEST_F(Device, TT16_BringsAStuckChipBackByItsPower) {
+    if (!board::kParts.compass) {
+        GTEST_SKIP() << board::kName << " has no power chip";
+    }
+    bench.broken = {"magnet-stuck"};
+    Start();
+    EXPECT_EQ(Joined().find("broken"), std::string::npos) << bench.screen.Text();
+}
+
+TEST_F(Device, TT15_FindsTheScreenAtItsOtherAddress) {
+    if (!board::kParts.compass) {
+        GTEST_SKIP() << board::kName << " has one kind of screen";
+    }
+    bench.broken = {"screen-at-3d"};
+    Start();
+    EXPECT_EQ(Joined().find("broken"), std::string::npos) << bench.screen.Text();
+}
+
 TEST_F(Device, TT16_WorksWithoutAScreen) {
     bench.broken = {"screen"};
     bench.PowerOn();

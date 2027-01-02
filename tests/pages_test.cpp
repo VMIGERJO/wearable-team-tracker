@@ -354,6 +354,18 @@ TEST_P(OnScreen, TT04_TheOwnCallShowsWhetherSomeoneKnows) {
     ExpectShown("Bram knows.");
 }
 
+TEST_P(OnScreen, TT01_AContactThatBouncesIsOnePress) {
+    device->PowerOn();
+    device->Close();
+    ASSERT_NO_FATAL_FAILURE(GoTo(Page::kTeam));
+    for (const bool is_down : {true, false, true, false}) {
+        device->select_down = is_down;
+        team->Advance(0.05);
+    }
+    Settle();
+    EXPECT_EQ(device->Device().Display().Current(), Page::kWalk);
+}
+
 // A press of a second does what the page offers, and three seconds call for help.
 TEST_P(OnScreen, TT04_OneButtonIsEnough) {
     device->has_one_button = true;
@@ -364,6 +376,9 @@ TEST_P(OnScreen, TT04_OneButtonIsEnough) {
     device->Next();
     ASSERT_NO_FATAL_FAILURE(GoTo(Page::kWalk));
     device->Hold();
+    EXPECT_EQ(device->Device().Track().Recorder().SavedPoints(), 1);
+    EXPECT_EQ(device->Device().Mates().Sos(), SosState::kNone);
+    device->Press(Button::kSos, 2.7);  // let go just too early
     EXPECT_EQ(device->Device().Track().Recorder().SavedPoints(), 1);
     EXPECT_EQ(device->Device().Mates().Sos(), SosState::kNone);
     device->Press(Button::kSos, 3.5);

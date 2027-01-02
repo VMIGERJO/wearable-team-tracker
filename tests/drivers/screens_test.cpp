@@ -81,6 +81,20 @@ TEST_F(Oled, TT16_SendsEverythingAgainAfterALooseWire) {
     ExpectPainted(driver, chip.Dots());
 }
 
+TEST_F(Oled, TT16_SendsEverythingAgainToAScreenThatLostItsPicture) {
+    ASSERT_TRUE(driver.Begin());
+    Paint(driver);
+    ASSERT_TRUE(driver.Refresh());
+    bus.chips.clear();
+    driver.SetDot(0, 40, !IsInk(0, 40));
+    EXPECT_FALSE(driver.Refresh());
+    driver.SetDot(0, 40, IsInk(0, 40));
+    SimulatedSh1106 without_picture;
+    bus.chips[0x3D] = &without_picture;
+    ASSERT_TRUE(driver.Refresh());
+    ExpectPainted(driver, without_picture.Dots());
+}
+
 TEST_F(Oled, TT16_SaysThatItIsNotThere) {
     bus.chips.clear();
     EXPECT_FALSE(driver.Begin());
@@ -129,10 +143,8 @@ TEST_F(Paper, TT16_DoesNotWaitForEverForABrokenWire) {
     chip.is_stuck = true;
     while (driver.IsBusy() && time.now - from < 60'000'000) {
         time.WaitMs(50);
-        chip.is_stuck = time.now - from < Ssd1681::kLongest;
     }
     EXPECT_LE(time.now - from, Ssd1681::kLongest + 50'000);
-    chip.is_stuck = true;
     EXPECT_FALSE(driver.Refresh());
 }
 

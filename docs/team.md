@@ -77,4 +77,4 @@ The [tracker app](https://teamtracker.jordivanmigerode.be) does this, and so doe
 - Someone who leaves the team, or loses a device, has the key. Everyone then needs a new setup.
 - In a team where nobody has had GPS yet, two devices can keep sending at the same time until one of them hears a third.
 - A device can start 65,535 times with one key.
-- There is no code for a real radio, GPS pulse or screen yet.
+- The drivers for the radio and the GPS pulse have only been tried with simulated chips.

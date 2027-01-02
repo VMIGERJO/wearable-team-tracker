@@ -24,6 +24,12 @@ void SimulatedSupreme::Break(const std::string& part) {
         motion_.is_there = false;
     } else if (part == "magnet") {
         sensor_bus_.chips.erase(0x1C);
+    } else if (part == "magnet-stuck") {
+        const int before = power_.restarts;
+        magnetic_.has_power = [this, before] { return power_.Gives(0) && power_.restarts > before; };
+    } else if (part == "screen-at-3d") {
+        // Some of these boards have a magnetic sensor at the usual address of the screen.
+        sensor_bus_.chips = {{0x3C, &magnetic_}, {0x3D, &screen_}};
     } else if (part == "screen") {
         sensor_bus_.chips.erase(0x3C);
     } else if (part == "power") {
