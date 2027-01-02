@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+set(EXTRA_COMPONENT_DIRS ../components)
+set(COMPONENTS main)
+set(SDKCONFIG_DEFAULTS "../sdkconfig.common;../sdkconfig.board")
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(team_tracker_t_beam_supreme)

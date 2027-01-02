@@ -1,0 +1,3 @@
+# ESP-IDF makes these from sdkconfig.common and its neighbours.
+sdkconfig
+sdkconfig.old

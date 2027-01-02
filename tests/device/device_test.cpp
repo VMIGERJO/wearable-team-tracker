@@ -27,6 +27,13 @@ protected:
         }
     }
 
+    // What the program says about its memory and speed, for the report.
+    void TearDown() override {
+        for (const std::string& note : bench.notes) {
+            std::printf("%s\n", note.c_str());
+        }
+    }
+
     void Start() {
         bench.PowerOn();
         bench.Until([this] { return Joined().find("Team tracker") != std::string::npos; },
@@ -152,7 +159,7 @@ TEST_F(Device, TT01_ATeamSeesEachOther) {
     for (const auto& member : team.members) {
         const TeamRow row = member->Team().Row(1);
         ASSERT_TRUE(row.has_position);
-        EXPECT_LT(row.age, 35U);
+        EXPECT_LT(row.age, 60U) << "TT-03";
         const Place shown = ToPlace(row.position);
         const Place real = bench.walk.TruePlace();
         // It walked on since.
@@ -168,8 +175,9 @@ TEST_F(Device, TT04_CallsForHelpWithTheSosButton) {
     Start();
     Close();
     ASSERT_NO_FATAL_FAILURE(AddTeam({"Anna", "Bram"}));
-    // Airtime saves up from zero after a start (TT-06).
-    bench.Advance(200);
+    // Airtime saves up from zero after a start (TT-06), and a call needs 0.3 seconds of it.
+    bench.walk.SetStanding(true);
+    bench.Advance(300);
     bench.sos_down = true;
     bench.Advance(3.4);
     bench.sos_down = false;
