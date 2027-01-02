@@ -198,7 +198,8 @@ public:
     void Send(const std::string& text) { waiting_ += text; }
     static std::string Sentence(const std::string& body);  // with its $, checksum and line end
 
-    bool has_power = true;
+    std::function<bool()> has_power = [] { return true; };
+    bool is_there = true;
     std::vector<std::string> heard;  // without line end
 
 private:

@@ -429,7 +429,7 @@ std::size_t SimulatedL76k::Read(std::uint8_t* data, std::size_t max) {
 }
 
 void SimulatedL76k::Write(const std::uint8_t* data, std::size_t size) {
-    for (std::size_t i = 0; i < size && has_power; ++i) {
+    for (std::size_t i = 0; i < size && is_there && has_power(); ++i) {
         const char letter = static_cast<char>(data[i]);
         if (letter == '\n') {
             const std::size_t star = command_.find('*');
@@ -446,7 +446,7 @@ void SimulatedL76k::Write(const std::uint8_t* data, std::size_t size) {
 }
 
 void SimulatedL76k::Report(std::uint32_t unix_seconds, const Fix* fix) {
-    if (!has_power) {
+    if (!is_there || !has_power()) {
         return;
     }
     std::string time;

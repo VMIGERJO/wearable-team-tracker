@@ -8,4 +8,6 @@ FetchContent_Declare(radiolib
 FetchContent_MakeAvailable(radiolib)
 file(GLOB_RECURSE RADIOLIB_SOURCES ${radiolib_SOURCE_DIR}/src/*.cpp)
 list(FILTER RADIOLIB_SOURCES EXCLUDE REGEX "/src/hal/")
+# For the boards with an ESP32.
+file(GLOB RADIOLIB_ESP_SOURCES ${radiolib_SOURCE_DIR}/src/hal/ESP-IDF/*.cpp)
 set(RADIOLIB_INCLUDE ${radiolib_SOURCE_DIR}/src)

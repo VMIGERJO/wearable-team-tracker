@@ -47,12 +47,14 @@ target_link_libraries(team_tracker_drivers PUBLIC team_tracker_core radiolib)
 target_compile_options(team_tracker_drivers PRIVATE -fno-exceptions)
 
 add_library(simulated_chips STATIC
+  simulation/chips/bench_board.cpp
   simulation/chips/chips.cpp
   simulation/chips/simulated_sx1262.cpp)
 target_include_directories(simulated_chips PUBLIC simulation/chips)
 target_link_libraries(simulated_chips PUBLIC team_tracker_drivers)
 
 add_library(team_tracker_simulation STATIC
+  simulation/bench.cpp
   simulation/recording.cpp
   simulation/simulated_net.cpp
   simulation/simulated_screen.cpp
@@ -129,6 +131,32 @@ add_executable(driver_tests
 target_link_libraries(driver_tests PRIVATE
   simulated_chips team_tracker_simulation GTest::gtest_main)
 gtest_discover_tests(driver_tests TEST_PREFIX "drivers: ")
+
+# The complete program of each board that has one, with its drivers, on the processor of the laptop.
+foreach(BOARD t_beam_supreme t_echo_lite)
+  file(GLOB BOARD_SOURCES CONFIGURE_DEPENDS boards/${BOARD}/*.cpp)
+  list(FILTER BOARD_SOURCES EXCLUDE REGEX "/in_emulator.cpp$")
+  add_executable(device_tests_${BOARD} tests/device/device_test.cpp ${BOARD_SOURCES})
+  target_include_directories(device_tests_${BOARD} PRIVATE boards/${BOARD} tests tests/device)
+  target_compile_definitions(device_tests_${BOARD} PRIVATE
+    SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(device_tests_${BOARD} PRIVATE
+    simulated_chips team_tracker_simulation device_kit_testing device_kit_psa GTest::gtest_main)
+  gtest_discover_tests(device_tests_${BOARD} TEST_PREFIX "${BOARD} program: ")
+endforeach()
+
+# The same tests with the program for the T-Beam Supreme in an emulated ESP32-S3. Build that first: see
+# docs/firmware.md. TEAM_TRACKER_QEMU and TEAM_TRACKER_FLASH say where the emulator and the program are.
+add_executable(device_tests_emulator
+  simulation/emulator.cpp
+  boards/t_beam_supreme/in_emulator.cpp
+  tests/device/device_test.cpp)
+target_include_directories(device_tests_emulator PRIVATE
+  boards/t_beam_supreme tests tests/device)
+target_compile_definitions(device_tests_emulator PRIVATE
+  SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(device_tests_emulator PRIVATE
+  team_tracker_simulation device_kit_testing device_kit_psa GTest::gtest_main)
 
 # A simulated tracker that the Python tool talks to (TT-13, TT-01).
 add_executable(usb_device simulation/usb_device.cpp)
