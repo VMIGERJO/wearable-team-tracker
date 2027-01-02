@@ -33,6 +33,6 @@ The two that are not used yet may change when the first code needs them.
 | Call for help | Yes | Yes | No, but it confirms the calls of others |
 | Exchange over USB | Yes | Yes | No |
 
-Tracks and routes work in simulation. The table fixes which board will get the other functions. The code for routes and the arrow is described in [navigation](navigation.md), that for the cable in [exchange over USB](usb.md), and that for the radio in [the team](team.md).
+All of them work in simulation, except recognising activity. The table fixes which board will get that. The code for routes and the arrow is described in [navigation](navigation.md), that for the cable in [exchange over USB](usb.md), that for the radio in [the team](team.md), and the estimate in [without GPS](without-gps.md).
 
 The build finds the folders by itself and makes one test program for each, with that board's list. A new board therefore needs only its own folder. The parts lists come from the makers' descriptions and are checked at gates 1 and 5.

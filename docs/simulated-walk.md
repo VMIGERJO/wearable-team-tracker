@@ -11,6 +11,18 @@
 | Motion sensor | Gravity plus one wave per step, with noise, for a device that hangs at an angle | 0.25 g |
 | Compass | 2° between magnetic and true north, up to 6° from metal nearby, and noise from the swinging body | 5° noise |
 
+For the [walks without GPS](without-gps.md), `Person::Random` makes another walker for each seed:
+
+| What differs | Size |
+| --- | --- |
+| Step length at the usual speed | 72 cm, with a standard deviation of 6 cm |
+| The same on the way, over about two minutes | 4% |
+| Pace, over about five minutes | 7% |
+| Magnetic north | 2° east, with a standard deviation of 1° |
+| Metal on the body | 0° to 8° at most, in any direction |
+| How the device is turned on the vest | 5° |
+| Metal along the path, over about a minute | 4° |
+
 **All these sizes are estimates.** They test whether the code handles such errors, and tell nothing about a real receiver or compass. Gates 1, 2 and 4 measure those.
 
 The steps are more regular than those of a person. The step counter finds every one of them in half an hour of simulated walking, which it will not do on a real body.

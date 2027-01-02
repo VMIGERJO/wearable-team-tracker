@@ -28,12 +28,13 @@ The direction of walking helps to choose where a path is used twice. A part that
 | --- | --- |
 | Warning | At the third position in a row that is more than 35 m plus `err` from the line |
 | End of the warning | Within 20 m plus `err` |
+| Without GPS | Both limits are larger by the radius of the circle around the estimate |
 | Finished | 15 m before the end |
 | Where the arrow points | 20 m ahead on the line, but not past the next turn. When off the route, the closest place on it |
 
 The two limits for the warning keep it from flickering when GPS errors move the position around one of them.
 
-A board with a compass compares it with the direction to walk in. The T-Echo Lite has none and takes the direction of the last 10 m from GPS, so its arrow disappears after 15 seconds of standing still.
+A board with a compass compares it with the direction to walk in, after correcting it for magnetic north. The T-Echo Lite has none and takes the direction of the last 10 m from GPS, so its arrow disappears after 15 seconds of standing still.
 
 ## The way back
 
@@ -52,8 +53,7 @@ A route takes about 11 kB. The device holds two, the route and the way back, tog
 ## Known limits
 
 - The names of streets are not kept, so the screen can show "left in 80 m" without a street.
-- Where the track has no positions, the way back is a straight line.
+- Where the track has no positions, the way back is a straight line. Where it was [estimated](without-gps.md), the way back is as far off as the estimate.
 - Two paths closer than 15 m to each other are taken for one. The way back may then cross what lies between them.
-- The compass is not corrected for magnetic north until M6. In Belgium the difference is a few degrees.
 - Someone who loads a loop near its end is placed at its start, because both are the same place.
 - How long a search or a way back takes on a chip is not measured.

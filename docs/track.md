@@ -9,14 +9,14 @@ Flash is written in slots of 64 bytes, of which half is a checksum. One slot per
 | Bytes | Field |
 | --- | --- |
 | 0 | Marker, always `0x7A` |
-| 1 | Layout version (high half, now 1) and kind: 1 start of a walk, 2 end, 3 points, 4 saved point |
+| 1 | Layout version (high half, now 1) and kind: 1 start of a walk, 2 end, 3 points, 4 saved point, 5 estimated points |
 | 2 | Bits 0 to 4: which points have a position. Bit 5: the clock was set. Bit 6: there is a compass direction |
 | 3 | Number of points, 1 to 5 |
 | 4-7 | Time of the first point in seconds since 1970, or since power-on if the clock was not set |
 | 8-15 | Latitude and longitude of the first point that has a position, in millionths of a degree |
 | 16-27 | For the other four points: the difference with it, 12 bits for each number |
 | 28 | Steps since the slot before, at most 255 |
-| 29 | Average compass direction, 256 steps for a full circle |
+| 29 | Average compass direction, 256 steps for a full circle. For estimated points: the radius of the circle in steps of 5 m, rounded up |
 | 30-31 | Number of the walk |
 | 32-63 | SHA-256 of the previous slot's hash followed by bytes 0-31 |
 
@@ -28,17 +28,24 @@ The time of a point follows from its place in the slot. A gap, a clock that was 
 
 A saved point gets a slot of its own at once, so a power cut right after it does no harm. Byte 3 holds its number in this walk, from 1, and bytes 8 to 15 hold its place. Software that does not know this kind skips the slot, so the layout version stays 1.
 
+## Estimated points
+
+Points [without GPS](without-gps.md) get slots of their own kind, 5 (TT-10). A slot never mixes them with points from GPS. Byte 29 holds the largest radius of its points, and 255 stands for 1,275 m or more.
+
+Software that does not know this kind skips the slot. The routes app therefore still shows a gap there. `tools/tracker.py` puts the points in the GPX file, each with a comment that gives the radius.
+
 ## After a restart
 
 The log in [device-kit](https://github.com/VMIGERJO/device-kit) finds the last whole slot and skips a half-written one. If the last walk has no end, the device goes on with it. It has to search for GPS again first, so the track also misses the time without power and the search.
 
 ## Positions that can't be right
 
-`JumpCheck` refuses a position that is further from the last good one than 25 m plus 8 m for each second. The point is then stored without a position. The limit grows with time, so a position that stays is believed after a while. A slow drift is not noticed.
+`JumpCheck` refuses a position that is further from the last good one than 25 m plus 8 m for each second. The device then stores its own estimate, or on a board that can't make one, a point without a position. The limit grows with time, so a position that stays is believed after a while. A slow drift is not noticed.
 
 ## Known limits
 
 - A full log refuses new points and keeps the old ones. Walks that were copied to a computer can be [erased](usb.md#ending-and-erasing).
 - After a failed write the device tries once more. If the memory keeps failing, points are lost, and nothing on the device shows that yet.
-- Steps are counted, but not used for the position until M6. The compass direction is stored as measured, without the correction for magnetic north.
+- The compass direction is stored as measured, without the correction for magnetic north.
+- When GPS comes and goes every few seconds, each change starts a new slot, and the memory fills faster.
 - How long reading the whole log takes after a restart is not measured on a chip.

@@ -35,13 +35,13 @@ The radio is designed with reference to EN 300 220-2 V3.3.1 (2025). In the band 
 | 4 and 5 | Session: how often this device started with this key | No |
 | 6 to 8 | Number of the message in the session | No |
 | 9 to 16 | Latitude and longitude, in 1e-7 of a degree | Yes |
-| 17 and 18 | Age of the position in seconds | Yes |
+| 17 and 18 | For a position from GPS, its age in seconds. For an [estimate](without-gps.md), the highest bit is 1 and the rest is the radius of its circle in metres. An estimate is always of this moment | Yes |
 | 19 and 20 | State of the call for help (2 bits), how sure the clock is (2 bits), number of the call (12 bits) | Yes |
 | 21 and 22 | Who and which call this confirms (4 and 12 bits) | Yes |
 | 23 | Count of the position messages, which shows how many were missed | Yes |
 | 24 | How many times the team chose a radio setting | Yes |
 | 25 | The chosen setting (2 bits), whether the sender misses messages (1 bit), number of the round (5 bits) | Yes |
-| 26 to 33 | The two positions before this one, 4 bytes each: how far north and east in 1e-5 of a degree (12 bits each), and how much older in steps of 2 seconds (8 bits) | Yes |
+| 26 to 33 | The two positions before this one, 4 bytes each: how far north and east in 1e-5 of a degree (12 bits each), how much older in steps of 4 seconds (7 bits), and whether it was an estimate (1 bit) | Yes |
 | 34 to 49 | Tag of AES-256-GCM | |
 
 The team has one key. The first nine bytes are also the nonce, the number that may be used only once with a key. The session is stored in flash before it is used. Two devices that got the same number by mistake still differ in the bytes of the chip.
@@ -50,7 +50,7 @@ A receiver refuses a message with a wrong tag, and one with a number that is not
 
 ## Calling for help
 
-Holding the SOS button for 3 seconds starts a call. A contact that lets go for less than 0.15 seconds still counts as held. The message has the last known position and its age, so it also works without GPS. The device repeats it in every turn until a teammate confirms.
+Holding the SOS button for 3 seconds starts a call. A contact that lets go for less than 0.15 seconds still counts as held. The message has the last known position and its age, or an estimate with its circle, so it also works without GPS. The device repeats it in every turn until a teammate confirms.
 
 The device of the teammate confirms by itself, in its next turn. **It means that the message arrived, and nobody may have looked at it yet.** Each call has a number, so an old confirmation does not stop a new call. Confirming always leaves enough airtime for a call of one's own.
 

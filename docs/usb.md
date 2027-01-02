@@ -32,7 +32,7 @@ The first byte of a message is its code and the second a number that the reply r
 
 A walk in the list has: number `u16`, flags `u8` (1: it has ended, 2: the clock was set at the start), an unused byte, first slot `u32`, the slot after the last `u32`, time of the first slot `u32`, whole slots `u32`. The last number tells the computer how many slots it has to receive.
 
-A member in the reply to 9 has: flags `u8` (1: it was heard, 2: it has a position), call for help `u8` (0 none, 1 calling, 2 confirmed, 3 ended), seconds since it was heard `u32`, age of the position in seconds `u32`, latitude and longitude in 1e-7 of a degree `i32` `i32`, then the length of the name `u8` and its bytes. The connected device is in the list too. Both numbers are 0 when it is in no team. A team has 2 to 9 members, and a name 1 to 12 bytes. [The team](team.md) explains the rest.
+A member in the reply to 9 has: flags `u8` (1: it was heard, 2: it has a position, 4: that is an estimate), call for help `u8` (0 none, 1 calling, 2 confirmed, 3 ended), seconds since it was heard `u32`, age of the position in seconds `u32`, latitude and longitude in 1e-7 of a degree `i32` `i32`, radius of the circle around an estimate in metres `u16`, then the length of the name `u8` and its bytes. The connected device is in the list too. Both numbers are 0 when it is in no team. A team has 2 to 9 members, and a name 1 to 12 bytes. [The team](team.md) explains the rest.
 
 A slot is described in [the track](track.md). Its second half, the hash, is checked on the device and not sent.
 
