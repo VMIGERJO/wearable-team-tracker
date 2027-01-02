@@ -134,7 +134,7 @@ export function Stage(props: {
         data-gps={gpsState(state)}
         data-radio={radioState(state)}
         data-route={state.guidance?.isOff ? "off" : "on"}
-        data-walker={state.standing ? "standing" : "walking"}
+        data-walker={state.doing === "lying" || state.doing === "upright" ? "still" : "moving"}
         dangerouslySetInnerHTML={drawings}
       />
       <Status control={control} />

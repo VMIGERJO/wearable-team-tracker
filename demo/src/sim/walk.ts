@@ -5,6 +5,7 @@ import { Device, Hardware, type Modules, PowerCut } from "./hardware.ts";
 import { CALLER, memberNames, type TeamState } from "./team.ts";
 import {
   type Acceleration,
+  type Activity,
   type Guidance,
   type GuideMode,
   type Place,
@@ -23,6 +24,8 @@ const JUMP_SECONDS = 12;
 const FIXES_SHOWN = 60;
 /** Seconds of GPS error to draw. */
 const ERRORS_SHOWN = 600;
+/** Seconds of activity to draw. */
+const ACTIVITY_SHOWN = 300;
 /** The wearer holds the SOS button a bit longer than the 3 seconds that it takes. */
 const HOLD_SECONDS = 4;
 /** The page tells about a repeated message for this long. */
@@ -38,6 +41,15 @@ export interface GpsFix {
   place: Place;
   /** The device did not believe it. */
   refused: boolean;
+}
+
+/** What the visitor lets the walker do. */
+export type Doing = Exclude<Activity, "unknown">;
+
+export interface ActivityAt {
+  real: Doing;
+  /** What the device says. */
+  recognised: Activity;
 }
 
 export interface Estimate {
@@ -89,7 +101,7 @@ export interface Snapshot {
   repeating: boolean;
   gpsBlocked: boolean;
   jumping: boolean;
-  standing: boolean;
+  doing: Doing;
   walker: Walker;
   /** Where the walker really is, which only a simulation knows. */
   real: { place: Place; direction: number };
@@ -104,6 +116,9 @@ export interface Snapshot {
   /** Steps since the power came on: counted by the device, and really taken. */
   steps: { counted: number; real: number };
   heading: number | undefined;
+  activity: Activity;
+  /** The last five minutes, for each second. */
+  activityLog: readonly ActivityAt[];
   samples: readonly Acceleration[];
   fixes: readonly GpsFix[];
   /** Metres between the position of GPS and the real place, for each second. */
@@ -143,6 +158,8 @@ const nothingKnown = {
   stepLength: undefined,
   satellites: 0,
   heading: undefined,
+  activity: "unknown",
+  activityLog: [],
   samples: [],
   fixes: [],
   errors: [],
@@ -213,7 +230,7 @@ export class Walk {
       repeating: false,
       gpsBlocked: false,
       jumping: false,
-      standing: false,
+      doing: "walking",
       walker: "path",
       real: this.#real(),
       refused: 0,
@@ -348,6 +365,11 @@ export class Walk {
         real: this.#hardware.trueSteps - this.#stepsAtPowerOn,
       },
       heading: device.heading,
+      activity: device.activity,
+      activityLog: [
+        ...this.#state.activityLog,
+        { real: this.#really(), recognised: device.activity },
+      ].slice(-ACTIVITY_SHOWN),
       samples: [...this.#hardware.samples],
       fixes: fix
         ? [...this.#state.fixes, { place: fix, refused: !here || radius !== undefined }].slice(
@@ -390,9 +412,17 @@ export class Walk {
     // Someone who took a wrong turn notices nothing before the warning.
     if (walker === "astray" && (!guidance || guidance.isOff)) this.#walkerIs("guided");
     if (this.#state.walker === "guided") this.#obey(guidance);
-    const { standing, walker: now } = this.#state;
-    const waits = now === "arrived" || (now === "guided" && !guidance);
-    this.#hardware.setStanding(standing || waits);
+    this.#hardware.setStanding(this.#state.doing === "upright" || this.#waits);
+  }
+
+  /** Nothing to follow, or already there. */
+  get #waits(): boolean {
+    const { walker, guidance } = this.#state;
+    return walker === "arrived" || (walker === "guided" && !guidance);
+  }
+  #really(): Doing {
+    const { doing } = this.#state;
+    return this.#waits && doing !== "lying" ? "upright" : doing;
   }
 
   #obey(guidance: Guidance | undefined): void {
@@ -515,9 +545,11 @@ export class Walk {
     if (this.#hardware.repeatMessage()) this.#repeatedAt = this.#state.seconds;
   }
 
-  setStanding(standing: boolean): void {
-    this.#hardware.setStanding(standing);
-    this.#state = { ...this.#state, standing };
+  setDoing(doing: Doing): void {
+    this.#hardware.setRunning(doing === "running");
+    this.#hardware.setLying(doing === "lying");
+    this.#hardware.setStanding(doing === "upright" || this.#waits);
+    this.#state = { ...this.#state, doing };
   }
 
   /** For some seconds, GPS says that the walker is more than 200 m away. */

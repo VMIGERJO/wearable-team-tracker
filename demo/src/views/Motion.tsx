@@ -7,22 +7,28 @@ const SHOWN = 4 * SAMPLES_PER_SECOND;
 const STEP = 3;
 const WIDTH = SHOWN * STEP;
 const HEIGHT = 120;
-const LOW = 500;
-const HIGH = 1500;
+/** A runner needs a larger chart than a walker. */
+const WALK = [500, 1000, 1500] as const;
+const RUN = [0, 1000, 2000, 3000] as const;
 
 const strength = ([x, y, z]: Acceleration): number => Math.hypot(x, y, z);
-const yOf = (value: number): number =>
-  HEIGHT * (1 - (Math.min(Math.max(value, LOW), HIGH) - LOW) / (HIGH - LOW));
+const yOf = (value: number, lines: readonly number[]): number => {
+  const low = Math.min(...lines);
+  const high = Math.max(...lines);
+  return HEIGHT * (1 - (Math.min(Math.max(value, low), high) - low) / (high - low));
+};
 
 /** The signed angle from one direction to another, in degrees. */
 const turn = (from: number, to: number): number => ((to - from + 540) % 360) - 180;
 
 export function Motion({ state }: { state: Snapshot }): ComponentChildren {
   const { samples, steps, heading, real } = state;
-  const path = samples
-    .map((sample, i) => {
+  const strengths = samples.map(strength);
+  const lines = strengths.some((value) => value > 1700) ? RUN : WALK;
+  const path = strengths
+    .map((value, i) => {
       const x = WIDTH - (samples.length - i) * STEP;
-      return `${i === 0 ? "M" : "L"}${x} ${yOf(strength(sample)).toFixed(1)}`;
+      return `${i === 0 ? "M" : "L"}${x} ${yOf(value, lines).toFixed(1)}`;
     })
     .join("");
   return (
@@ -39,10 +45,10 @@ export function Motion({ state }: { state: Snapshot }): ComponentChildren {
         role="img"
         aria-label="Acceleration over the last four seconds"
       >
-        {[500, 1000, 1500].map((n) => (
+        {lines.map((n) => (
           <g key={n}>
-            <path className="grid" d={`M0 ${yOf(n)}H${WIDTH}`} />
-            <text x="-6" y={yOf(n) + 4} text-anchor="end">
+            <path className="grid" d={`M0 ${yOf(n, lines)}H${WIDTH}`} />
+            <text x="-6" y={yOf(n, lines) + 4} text-anchor="end">
               {n / 1000}
             </text>
           </g>

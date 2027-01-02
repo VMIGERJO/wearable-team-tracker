@@ -50,6 +50,10 @@ export interface Guidance {
   arrow: number;
 }
 
+/** In the order of Activity in activity.hpp. */
+export const activities = ["unknown", "lying", "upright", "walking", "running"] as const;
+export type Activity = (typeof activities)[number];
+
 /** In thousandths of g. */
 export type Acceleration = [x: number, y: number, z: number];
 

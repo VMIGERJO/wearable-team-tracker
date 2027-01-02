@@ -1,6 +1,7 @@
 import { Folded } from "@vmigerjo/ui-kit";
 import type { ComponentChildren } from "preact";
 import type { Modules } from "../sim/hardware.ts";
+import { ActivityPanel } from "./Activity.tsx";
 import { Boards } from "./Boards.tsx";
 import { Exchange } from "./Exchange.tsx";
 import { Gps } from "./Gps.tsx";
@@ -54,7 +55,8 @@ export function Details({
     case "motion":
       return (
         <>
-          <WithMap control={control} things={["gps", "back", "stand"]} />
+          <WithMap control={control} things={["run", "lie", "stand", "gps"]} />
+          <ActivityPanel state={state} />
           <WithoutGps state={state} />
           <Motion state={state} />
         </>

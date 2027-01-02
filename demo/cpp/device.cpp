@@ -70,6 +70,7 @@ constexpr std::uint64_t kDeviceId = 0x7A000001;  // invented
 static_assert(FunctionsOf(board::kParts).record_track);
 static_assert(FunctionsOf(board::kParts).follow_route);
 static_assert(FunctionsOf(board::kParts).exchange_over_usb);
+static_assert(FunctionsOf(board::kParts).recognise_activity);
 // The end of the flash holds what is not the track.
 constexpr std::size_t kNumberBytes = 2 * device_kit::kSectorSize;
 constexpr std::size_t kRouteBytes = 18 * device_kit::kSectorSize;
@@ -403,6 +404,10 @@ TO_PAGE(radius) float radius() {
     return tracker->Here().is_estimated ? tracker->Here().radius : -1.0F;
 }
 TO_PAGE(step_length) float step_length() { return tracker->StepLength(); }
+// The place in Activity of activity.hpp.
+TO_PAGE(activity) std::uint32_t activity() {
+    return static_cast<std::uint32_t>(tracker->Activity());
+}
 TO_PAGE(satellites) std::uint32_t satellites() { return tracker->Satellites(); }
 TO_PAGE(steps) std::uint32_t steps() { return tracker->Steps(); }
 TO_PAGE(heading) std::uint32_t heading() { return tracker->Heading(); }

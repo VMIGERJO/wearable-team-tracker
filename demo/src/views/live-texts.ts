@@ -11,11 +11,12 @@ function gps({ powered, satellites, radius, jumping }: Snapshot): string {
   return count(satellites, "satellite");
 }
 
-function steps({ powered, steps: { counted }, heading, standing }: Snapshot): string {
+function steps({ powered, steps: { counted }, heading, activity }: Snapshot): string {
   if (!powered) return "no power";
-  if (standing) return "standing still";
+  if (activity === "lying") return "lying still";
+  if (activity === "upright") return "standing still";
   const way = heading === undefined ? "" : `, ${wind(heading)}`;
-  return `${count(counted, "step")}${way}`;
+  return activity === "unknown" ? `${count(counted, "step")}${way}` : `${activity}${way}`;
 }
 
 /** Short, because it stands below the tracker on a phone as well. */

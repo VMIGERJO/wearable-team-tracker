@@ -204,6 +204,10 @@ TO_PAGE(advance_second) void advance_second() {
     team->net.Move(0, walk->TruePlace());
 }
 TO_PAGE(set_standing) void set_standing(int standing) { walk->SetStanding(standing != 0); }
+TO_PAGE(set_lying) void set_lying(int lying) { walk->SetLying(lying != 0); }
+TO_PAGE(set_running) void set_running(int running) {
+    walk->SetSpeed(running != 0 ? SimulatedWalk::kRunningSpeed : SimulatedWalk::kUsualSpeed);
+}
 TO_PAGE(steer) void steer(double degrees) { walk->Steer(degrees); }
 TO_PAGE(back_to_path) void back_to_path() { walk->BackToPath(); }
 TO_PAGE(on_path) int on_path() { return walk->OnPath(); }

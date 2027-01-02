@@ -128,11 +128,37 @@ test("TT-10: the arrow leads back to the start without GPS", () => {
 
 test("standing still adds no steps", () => {
   const walk = walkFor(100);
-  walk.setStanding(true);
+  walk.setDoing("upright");
   pass(walk, 5);
   const { counted } = walk.snapshot.steps;
   pass(walk, 100);
   expect(walk.snapshot.steps.counted).toBe(counted);
+});
+
+test("TT-12: the tracker tells what the walker does", () => {
+  const walk = walkFor(60);
+  for (const doing of ["running", "lying", "walking", "upright", "walking"] as const) {
+    walk.setDoing(doing);
+    pass(walk, 60);
+    const { activity, activityLog } = walk.snapshot;
+    expect(activity).toBe(doing);
+    // The first seconds still have some of what the walker did before.
+    const late = activityLog.slice(-55);
+    expect(late.every(({ real }) => real === doing)).toBe(true);
+    expect(late.filter(({ recognised }) => recognised === doing).length).toBeGreaterThan(52);
+  }
+});
+
+test("TT-12: after a power cut the tracker first has to see some steps again", () => {
+  const walk = walkFor(100);
+  walk.cutPower();
+  walk.setDoing("lying");
+  walk.switchOn();
+  pass(walk, 60);
+  expect(walk.snapshot.activity).toBe("unknown");
+  walk.setDoing("walking");
+  pass(walk, 20);
+  expect(walk.snapshot.activity).toBe("walking");
 });
 
 test("a full memory keeps what it has", () => {

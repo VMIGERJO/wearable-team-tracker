@@ -3,6 +3,8 @@ import { sosStates } from "../shared/teammate.ts";
 import type { Mate, TeamState } from "./team.ts";
 import {
   type Acceleration,
+  activities,
+  type Activity,
   type Guidance,
   type GuideMode,
   guideModes,
@@ -60,6 +62,8 @@ interface HardwareExports {
   power_on: () => void;
   advance_second: () => void;
   set_standing: (standing: number) => void;
+  set_lying: (lying: number) => void;
+  set_running: (running: number) => void;
   steer: (degrees: number) => void;
   back_to_path: () => void;
   on_path: () => number;
@@ -149,6 +153,7 @@ interface DeviceExports {
   longitude: () => number;
   satellites: () => number;
   steps: () => number;
+  activity: () => number;
   heading: () => number;
   radius: () => number;
   step_length: () => number;
@@ -244,6 +249,13 @@ export class Hardware {
   }
   setStanding(standing: boolean): void {
     this.#exports.set_standing(Number(standing));
+  }
+  setLying(lying: boolean): void {
+    this.#exports.set_lying(Number(lying));
+  }
+  /** Otherwise the walker walks. */
+  setRunning(running: boolean): void {
+    this.#exports.set_running(Number(running));
   }
   /** The walker leaves the path in this direction, or turns to it. */
   steer(degrees: number): void {
@@ -595,6 +607,10 @@ export class Device {
     return this.#exports.satellites();
   }
   /** Since the power came on. */
+  /** What the AI model makes of the last seconds of movement. */
+  get activity(): Activity {
+    return activities[this.#exports.activity()] ?? "unknown";
+  }
   get steps(): number {
     return this.#exports.steps();
   }

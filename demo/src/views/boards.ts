@@ -7,6 +7,7 @@ export interface Board {
   records: string;
   guides: string;
   withoutGps: string;
+  activity: string;
 }
 
 export const partRows = ["GPS", "Motion sensor", "Compass", "Screen"] as const;
@@ -20,6 +21,7 @@ export const boards: readonly Board[] = [
     records: "Yes",
     guides: "Yes, the arrow always works",
     withoutGps: "Estimates its position",
+    activity: "Yes",
   },
   {
     folder: "t_echo_lite",
@@ -28,6 +30,7 @@ export const boards: readonly Board[] = [
     records: "Yes",
     guides: "Yes, with an arrow while walking",
     withoutGps: "Shows the last position",
+    activity: "No",
   },
   {
     folder: "xiao_lora",
@@ -36,5 +39,6 @@ export const boards: readonly Board[] = [
     records: "No, radio only",
     guides: "No",
     withoutGps: "Stays in one place",
+    activity: "No",
   },
 ];

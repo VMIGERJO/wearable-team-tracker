@@ -30,6 +30,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.plot .truth {
+  fill: none;
+  stroke: var(--second);
+  stroke-width: 7;
+  opacity: 0.45;
+}
+.scores td,
+.scores th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The map: line and shape differ as well as colour. */
 .walk-map {
   gap: 0.75rem;
@@ -196,6 +208,13 @@
   height: 0;
   border-top: 3px solid var(--data);
 }
+.legend .truth::before {
+  width: 1.75rem;
+  height: 7px;
+  border-radius: 0;
+  background: var(--second);
+  opacity: 0.45;
+}
 .legend .guess::before {
   width: 1.75rem;
   height: 0;
@@ -314,7 +333,7 @@
   stroke: var(--danger);
   stroke-width: 4;
 }
-.strip[data-walker="standing"] [data-name="steps"] .solid,
+.strip[data-walker="still"] [data-name="steps"] .solid,
 .strip[data-power="off"] [data-name="steps"] .solid {
   fill: var(--line);
 }

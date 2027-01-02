@@ -1,7 +1,7 @@
 import { TryPanel } from "@vmigerjo/ui-kit/demo";
 import type { ComponentChildren } from "preact";
 import { needsHelp } from "../shared/teammate.ts";
-import type { Snapshot, Walk } from "../sim/walk.ts";
+import type { Doing, Snapshot, Walk } from "../sim/walk.ts";
 import { message } from "./status.ts";
 import type { WalkControl } from "./use-walk.ts";
 
@@ -15,6 +15,8 @@ export type ThingName =
   | "repeat"
   | "weak"
   | "share"
+  | "run"
+  | "lie"
   | "stand"
   | "wrong-turn"
   | "back"
@@ -36,6 +38,17 @@ interface Thing {
 const isGoingBack = ({ mode }: Snapshot): boolean => mode === "back" || mode === "straight";
 /** The newest saved place, or the start of the walk. */
 const targetOf = ({ saved }: Snapshot): number => saved.length;
+
+/** A second press lets the walker walk again. */
+const doing = (state: Snapshot, what: Doing, label: string, text: string): Thing => {
+  const on = state.doing === what;
+  return {
+    label: on ? "Walk on" : label,
+    text,
+    on,
+    run: (walk) => walk.setDoing(on ? "walking" : what),
+  };
+};
 
 const things: Record<ThingName, (state: Snapshot) => Thing> = {
   power: ({ powered }) => ({
@@ -99,12 +112,12 @@ const things: Record<ThingName, (state: Snapshot) => Thing> = {
     disabled: repeating || radioBlocked || !powered,
     run: (walk) => walk.repeatMessage(),
   }),
-  stand: ({ standing }) => ({
-    label: standing ? "Walk on" : "Stand still",
-    text: "The step count stops. GPS keeps drifting around the spot.",
-    on: standing,
-    run: (walk) => walk.setStanding(!standing),
-  }),
+  run: (state) =>
+    doing(state, "running", "Run", "The bounces get higher, and the steps faster."),
+  lie: (state) =>
+    doing(state, "lying", "Lie down", "Gravity now comes from the side of the tracker."),
+  stand: (state) =>
+    doing(state, "upright", "Stand still", "The step count stops. GPS keeps drifting."),
   "wrong-turn": ({ walker, guidance, mode }) => ({
     label: "Take a wrong turn",
     text: "The walker leaves the path, until the tracker warns and points back.",

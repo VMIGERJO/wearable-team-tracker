@@ -42,6 +42,10 @@ export function Boards(): ComponentChildren {
           <Row title="Records a track" cells={boards.map(({ records }) => records)} />
           <Row title="Shows the way" cells={boards.map(({ guides }) => guides)} />
           <Row title="Without GPS" cells={boards.map(({ withoutGps }) => withoutGps)} />
+          <Row
+            title="Tells walking from running"
+            cells={boards.map(({ activity }) => activity)}
+          />
         </tbody>
       </table>
       <p className="muted small">

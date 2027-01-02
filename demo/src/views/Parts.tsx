@@ -3,13 +3,21 @@ import type { ComponentChildren } from "preact";
 
 /** In the order that the data flows. Change a kind when its milestone is done. */
 const parts: DemoPart[] = [
-  { name: "Walker", text: "Follows an invented path at walking speed", kind: "stand-in" },
+  {
+    name: "Walker",
+    text: "Follows an invented path, and can run, stand or lie down",
+    kind: "stand-in",
+  },
   {
     name: "GPS receiver",
     text: "Drifts, is worse under trees, and can jump",
     kind: "stand-in",
   },
-  { name: "Motion sensor", text: "Moves up and down with each step", kind: "stand-in" },
+  {
+    name: "Motion sensor",
+    text: "Feels gravity and the bounce of each step",
+    kind: "stand-in",
+  },
   { name: "Compass", text: "Pulled aside by metal and magnetic north", kind: "stand-in" },
   { name: "Jump check", text: "Refuses positions that nobody can reach on foot", kind: "real" },
   { name: "Step counter", text: "Finds the steps in the acceleration", kind: "real" },
@@ -72,7 +80,11 @@ const parts: DemoPart[] = [
     text: "From steps and compass, with a circle that the walker should be in",
     kind: "real",
   },
-  { name: "Activity", text: "Tells walking, running and lying still apart", kind: "planned" },
+  {
+    name: "Activity",
+    text: "A small AI model tells walking, running and lying still apart",
+    kind: "real",
+  },
   { name: "Real hardware", text: "Nothing has run on a real board yet", kind: "planned" },
 ];
 
