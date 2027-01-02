@@ -22,7 +22,7 @@ jobs:
       - run: python3 -m pip install pyserial==3.5
       - run: python3 -m unittest discover tools
 
-  # The page that runs the device code in a browser. Cloudflare builds and publishes it by itself.
+  # The page that runs the device code in a browser.
   demo:
     runs-on: ubuntu-latest
     timeout-minutes: 20
