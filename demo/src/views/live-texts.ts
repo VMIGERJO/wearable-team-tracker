@@ -22,6 +22,7 @@ function steps({ powered, steps: { counted }, heading, activity }: Snapshot): st
 /** Short, because it stands below the tracker on a phone as well. */
 function guide({ powered, guidance, mode }: Snapshot): string {
   if (!powered) return "no power";
+  if (mode === "none") return "no route";
   if (!guidance) return "waits for GPS";
   if (guidance.isOff) return "off the route!";
   if (guidance.isFinished) return mode === "route" ? "finish" : "arrived";

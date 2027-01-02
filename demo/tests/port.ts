@@ -26,7 +26,7 @@ export class PluggedTracker {
     for (let i = 0; i < seconds * 20; i++) {
       if (i % 20 === 0) this.hardware.advanceSecond();
       this.hardware.tick();
-      this.device.pollRadio();
+      this.device.poll();
       if (i % 20 === 19) this.device.second();
     }
   }

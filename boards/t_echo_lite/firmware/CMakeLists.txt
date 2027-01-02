@@ -2,6 +2,13 @@
 cmake_minimum_required(VERSION 3.24)
 set(BOARD t_echo_lite/nrf52840)
 list(APPEND BOARD_ROOT ${CMAKE_CURRENT_LIST_DIR})
+# West finds the modules only from inside its own folder, so they are named here.
+if(NOT DEFINED ZEPHYR_MODULES)
+  cmake_path(SET MODULES NORMALIZE $ENV{ZEPHYR_BASE}/../modules)
+  set(ZEPHYR_MODULES
+    ${MODULES}/hal/cmsis_6 ${MODULES}/hal/nordic ${MODULES}/crypto/mbedtls
+    ${MODULES}/crypto/tf-psa-crypto)
+endif()
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(team_tracker_t_echo_lite LANGUAGES C CXX)
 

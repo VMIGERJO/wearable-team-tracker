@@ -286,21 +286,25 @@
   stroke-width: 2;
 }
 
-.guide {
+.tracker-screen {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1.25rem;
-  font-size: 1.5rem;
 }
-.guide svg {
+.tracker-screen canvas {
   flex: none;
-  width: 6rem;
+  width: min(100%, 24rem);
+  border: 0.5rem solid rgb(8 11 16);
+  border-radius: 0.5rem;
+  image-rendering: pixelated;
 }
-.guide circle {
-  fill: var(--inset);
+.tracker-screen > .stack {
+  flex: 1 1 12rem;
 }
-.guide path {
-  fill: var(--data);
+.tracker-screen .row {
+  display: flex;
+  gap: 0.5rem;
 }
 /* The drawing follows what happens. */
 .strip[data-power="off"] [data-name="tracker"] .screen,

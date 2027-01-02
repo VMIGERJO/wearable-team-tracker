@@ -12,6 +12,9 @@ import {
   type Point,
   type SavedPlace,
   SAMPLES_PER_SECOND,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  type ScreenPicture,
   type TrackPart,
   type Wood,
 } from "./types.ts";
@@ -47,6 +50,8 @@ interface HardwareExports {
   forget_routes: () => void;
   press_sos: (down: number) => void;
   sos_down: () => number;
+  press_select: (down: number) => void;
+  select_down: () => number;
   call_of: (number: number, calling: number) => void;
   micros: () => number;
   pulse_second: () => number;
@@ -120,6 +125,8 @@ interface DeviceExports {
   line_east: (point: number) => number;
   line_north: (point: number) => number;
   team_poll: () => void;
+  screen_address: () => number;
+  screen_is_on: () => number;
   team_count: () => number;
   team_sos: () => number;
   team_confirmed_by: () => number;
@@ -244,6 +251,9 @@ export class Hardware {
   pressSos(down: boolean): void {
     this.#exports.press_sos(Number(down));
   }
+  pressSelect(down: boolean): void {
+    this.#exports.press_select(Number(down));
+  }
   setCalling(teammate: number, calling: boolean): void {
     this.#exports.call_of(teammate, Number(calling));
   }
@@ -356,6 +366,7 @@ export class Hardware {
       },
       radio_use: chip.radio_use,
       sos_down: chip.sos_down,
+      select_down: chip.select_down,
       micros: chip.micros,
       pulse_read: (at: number) => {
         const second = chip.pulse_second();
@@ -458,9 +469,17 @@ export class Device {
     this.#check(this.#exports.second());
   }
 
-  /** Call 20 times a second. Sends and receives. */
-  pollRadio(): void {
+  /** Call 20 times a second. Sends and receives, reads the buttons and draws the screen. */
+  poll(): void {
     this.#exports.team_poll();
+  }
+  get screen(): ScreenPicture {
+    const { memory, screen_address: address, screen_is_on: isOn } = this.#exports;
+    const size = (SCREEN_WIDTH * SCREEN_HEIGHT) / 8;
+    return {
+      isOn: isOn() !== 0,
+      dots: new Uint8Array(memory.buffer, address(), size).slice(),
+    };
   }
   get team(): TeamState {
     const device = this.#exports;

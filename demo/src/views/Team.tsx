@@ -65,8 +65,8 @@ export function Team({ state }: { state: Snapshot }): ComponentChildren {
       <p className="muted small">
         The seven teammates are invented and run the same code as the tracker. The simulated
         radio reaches 3 km, or 450 m when you weaken the signals, and how much further the other
-        settings get is calculated. Real hills, houses and bodies still have to be tried, and
-        there is no code for a real radio or screen yet.
+        settings get is calculated. The driver for the real radio chip has only been tried with
+        a simulated chip, and real hills, houses and bodies still have to be tried.
       </p>
     </section>
   );

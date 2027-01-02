@@ -8,6 +8,8 @@ const TICK_MS = 100;
 const SECONDS_PER_TICK = 2;
 /** Coming back to the route, or waiting for a confirmation, is too short to see at full speed. */
 const SLOW_TICK_MS = 200;
+/** The screen of the tracker stays on for 30 seconds. This gives a visitor 12 to read it. */
+const READING_TICK_MS = 400;
 /** Start with some track, so the map is not empty. */
 const HEAD_START_SECONDS = 300;
 
@@ -32,19 +34,17 @@ export function useWalk(modules: Modules): WalkControl {
   const [running, setRunning] = useState(true);
   const ticking = running && !state.full;
   const isCalling = state.team.sos === "calling" && !state.radioBlocked;
-  const slow = isComingBack(state) || isCalling;
+  const slow = isComingBack(state) || isCalling || state.watching;
+  const pace = state.watching ? READING_TICK_MS : slow ? SLOW_TICK_MS : TICK_MS;
 
   useEffect(() => {
     if (!ticking) return;
-    const timer = setInterval(
-      () => {
-        for (let i = 0; i < (slow ? 1 : SECONDS_PER_TICK); i++) walk.second();
-        setState(walk.snapshot);
-      },
-      slow ? SLOW_TICK_MS : TICK_MS,
-    );
+    const timer = setInterval(() => {
+      for (let i = 0; i < (slow ? 1 : SECONDS_PER_TICK); i++) walk.second();
+      setState(walk.snapshot);
+    }, pace);
     return () => clearInterval(timer);
-  }, [walk, ticking, slow]);
+  }, [walk, ticking, slow, pace]);
 
   return {
     state,

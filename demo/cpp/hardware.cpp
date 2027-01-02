@@ -24,6 +24,7 @@ std::optional<SimulatedFlash> team_flash;
 std::optional<SimulatedTeam> team;
 std::uint64_t power_on_at = 0;
 bool is_sos_down = false;
+bool is_select_down = false;
 constexpr std::size_t kTeammates = 7;
 // Metres on the usual setting. Weak signals also differ from one message to the next.
 constexpr double kRange = 3000;
@@ -146,6 +147,8 @@ TO_PAGE(airtime_used) double airtime_used(std::uint32_t band) {
 }
 TO_PAGE(press_sos) void press_sos(int down) { is_sos_down = down != 0; }
 TO_PAGE(sos_down) int sos_down() { return is_sos_down; }
+TO_PAGE(press_select) void press_select(int down) { is_select_down = down != 0; }
+TO_PAGE(select_down) int select_down() { return is_select_down; }
 // The teammate with this number holds the button.
 TO_PAGE(call_of) void call_of(std::uint32_t number, int is_calling) {
     team_tracker::Team& mate = team->members.at(number - 2)->Team();

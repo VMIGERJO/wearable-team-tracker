@@ -11,6 +11,7 @@
 #include "crypto.hpp"
 #include "team_tracker/exchange.hpp"
 #include "team_tracker/guide.hpp"
+#include "team_tracker/pages.hpp"
 #include "team_tracker/parts.hpp"
 #include "team_tracker/team.hpp"
 #include "team_tracker/tracker.hpp"
@@ -40,6 +41,7 @@ FROM_BOARD(radio_receive) std::uint32_t radio_receive(std::uint8_t* data);
 FROM_BOARD(radio_use)
 void radio_use(std::uint32_t frequency, std::int32_t power, std::uint32_t spreading_factor);
 FROM_BOARD(sos_down) bool sos_down();
+FROM_BOARD(select_down) bool select_down();
 // Microseconds since power-on.
 FROM_BOARD(micros) double micros();
 // The moment of the last whole second of GPS time. Returns that second, or 0 without GPS.
@@ -71,6 +73,7 @@ static_assert(FunctionsOf(board::kParts).record_track);
 static_assert(FunctionsOf(board::kParts).follow_route);
 static_assert(FunctionsOf(board::kParts).exchange_over_usb);
 static_assert(FunctionsOf(board::kParts).recognise_activity);
+static_assert(board::kParts.screen);
 // The end of the flash holds what is not the track.
 constexpr std::size_t kNumberBytes = 2 * device_kit::kSectorSize;
 constexpr std::size_t kRouteBytes = 18 * device_kit::kSectorSize;
@@ -178,9 +181,41 @@ public:
     bool ReadSignal(Signal&) override { return false; }
 };
 
-class SosDown : public Buttons {
+class TwoButtons : public Buttons {
 public:
-    bool IsDown(Button button) override { return button == Button::kSos && sos_down(); }
+    bool IsDown(Button button) override {
+        return button == Button::kSos ? sos_down() : select_down();
+    }
+};
+
+// The dots of the T-Beam Supreme. The page reads `shown`, eight dots in a byte.
+class Oled : public Screen {
+public:
+    static constexpr int kWidth = 128;
+    static constexpr int kHeight = 64;
+    int Width() const override { return kWidth; }
+    int Height() const override { return kHeight; }
+    void SetDot(int x, int y, bool ink) override {
+        if (x < 0 || x >= kWidth || y < 0 || y >= kHeight) {
+            return;
+        }
+        std::uint8_t& eight = next_[static_cast<std::size_t>((y * kWidth + x) / 8)];
+        const auto bit = static_cast<std::uint8_t>(1U << static_cast<unsigned>(x % 8));
+        eight = static_cast<std::uint8_t>(ink ? eight | bit : eight & ~bit);
+    }
+    bool Refresh() override {
+        shown = next_;
+        return true;
+    }
+    bool IsBusy() override { return false; }
+    bool IsPaper() const override { return false; }
+    void Switch(bool on) override { is_on = on; }
+
+    std::array<std::uint8_t, kWidth * kHeight / 8> shown{};
+    bool is_on = false;
+
+private:
+    std::array<std::uint8_t, kWidth * kHeight / 8> next_{};
 };
 
 class MicroClock : public device_kit::Clock {
@@ -225,10 +260,13 @@ TeamFlash key_flash(0);
 TeamFlash memory_flash(1);
 TeamFlash setup_flash(2);
 LoraRadio radio;
-SosDown buttons;
+TwoButtons buttons;
+Oled screen;
 MicroClock micro_clock;
 GpsPulse pulse;
 std::optional<Team> team;
+std::optional<Pages> pages;
+RecordStatus stored = RecordStatus::kOk;
 TeamRow row;
 std::array<TrailPoint, Team::kTrailPoints> trail;
 
@@ -266,6 +304,17 @@ TO_PAGE(boot) int boot() {
     const bool has_team_memory = team->Boot();
     exchange.emplace(usb, *tracker, guide, routes, kDeviceId, &*team);
     exchange->Boot();
+    // The simulated parts always answer.
+    const auto found = [](bool is_on_board) {
+        return is_on_board ? PartState::kWorks : PartState::kNotOnBoard;
+    };
+    PagesDevices for_pages{screen, micro_clock};
+    for_pages.buttons = &buttons;
+    pages.emplace(for_pages, FunctionsOf(board::kParts),
+                  FoundParts{found(board::kParts.gps), found(board::kParts.motion_sensor),
+                             found(board::kParts.compass)},
+                  *tracker, guide, *team, *exchange, routes);
+    pages->Boot();
     return status != RecordStatus::kOk ? static_cast<int>(status) : has_team_memory ? 0 : 99;
 }
 TO_PAGE(second) int second() {
@@ -273,6 +322,7 @@ TO_PAGE(second) int second() {
     guide.Update(tracker->Here(), chip_clock.Uptime());
     team->Here(tracker->Here(), tracker->Steps());
     exchange->Poll(chip_clock.Uptime());
+    stored = status;
     return static_cast<int>(status);
 }
 
@@ -349,7 +399,12 @@ TO_PAGE(line_east) float line_east(std::uint32_t i) { return guide.Followed().li
 TO_PAGE(line_north) float line_north(std::uint32_t i) { return guide.Followed().line.Point(i).north; }
 
 // Call this 20 times a second.
-TO_PAGE(team_poll) void team_poll() { team->Poll(); }
+TO_PAGE(team_poll) void team_poll() {
+    team->Poll();
+    pages->Poll(stored);
+}
+TO_PAGE(screen_address) const std::uint8_t* screen_address() { return screen.shown.data(); }
+TO_PAGE(screen_is_on) int screen_is_on() { return screen.is_on; }
 TO_PAGE(team_count) std::uint32_t team_count() { return team->Count(); }
 TO_PAGE(team_sos) std::uint32_t team_sos() { return static_cast<std::uint32_t>(team->Sos()); }
 TO_PAGE(team_confirmed_by) std::uint32_t team_confirmed_by() { return team->ConfirmedBy(); }

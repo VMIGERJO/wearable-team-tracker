@@ -49,8 +49,9 @@ export function Boards(): ComponentChildren {
         </tbody>
       </table>
       <p className="muted small">
-        The same tests run on a laptop for each of these lists. No program has been built for a
-        real board yet.
+        The same tests run on a laptop for each of these lists. The programs for the T-Beam
+        Supreme and the T-Echo Lite are built at every change, and the one for the T-Beam
+        Supreme also runs in an emulator of its processor. Neither has run on a real board.
       </p>
     </section>
   );

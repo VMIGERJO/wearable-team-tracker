@@ -11,6 +11,7 @@ import {
   type Place,
   type Point,
   type SavedPlace,
+  type ScreenPicture,
   START_OF_WALK,
   type TrackPart,
   type Wood,
@@ -31,6 +32,11 @@ const HOLD_SECONDS = 4;
 /** The page tells about a repeated message for this long. */
 const REPEAT_SHOWN = 90;
 const TICKS_PER_SECOND = 20;
+/** How long the wearer holds the select button, in ticks. */
+const PRESS_TICKS = 4;
+const HOLD_TICKS = 16;
+/** The screen of the tracker goes dark this long after a press. */
+const WATCHES_SECONDS = 30;
 const WRONG_TURN_DEGREES = 80;
 /** Close enough to the route to walk on without help. */
 const BACK_ON_ROUTE_METRES = 8;
@@ -125,6 +131,10 @@ export interface Snapshot {
   errors: readonly (number | undefined)[];
   /** The same for the estimate, with the radius of its circle. */
   estimates: readonly (Estimate | undefined)[];
+  /** Undefined without power. */
+  screen: ScreenPicture | undefined;
+  /** The visitor pressed a button of the tracker a moment ago, and reads its screen. */
+  watching: boolean;
   mode: GuideMode;
   guidance: Guidance | undefined;
   /** The route or way back that the device follows. */
@@ -175,6 +185,8 @@ const nothingKnown = {
     nextSetting: 0,
     sharing: { active: false, sent: 0, count: 0, needed: 0 },
   },
+  screen: undefined,
+  watching: false,
   mode: "none",
   guidance: undefined,
   line: [],
@@ -196,6 +208,9 @@ export class Walk {
   #stepsAtPowerOn = 0;
   #jumpUntil = 0;
   #releaseAt = 0;
+  /** Ticks that the select button stays down. */
+  #heldFor = 0;
+  #pressedAt = -Infinity;
   #repeatedAt = -Infinity;
   #finishedAt: number | undefined;
   #cutAt: { unix: number; uptime: number } | undefined;
@@ -272,7 +287,8 @@ export class Walk {
     if (seconds > this.#releaseAt) this.#hardware.pressSos(false);
     for (let i = 0; i < TICKS_PER_SECOND; i++) {
       this.#hardware.tick();
-      this.#device?.pollRadio();
+      this.#hardware.pressSelect(this.#heldFor-- > 0);
+      this.#untilPowerCut((device) => device.poll());
     }
     const jumping = seconds < this.#jumpUntil && !this.#state.gpsBlocked;
     this.#state = {
@@ -283,8 +299,10 @@ export class Walk {
       airtimeUsed: this.#hardware.airtimeUsed,
       matesWithRoute: this.#hardware.matesWithRoute,
       repeating: seconds - this.#repeatedAt < REPEAT_SHOWN,
+      watching: seconds - this.#pressedAt < WATCHES_SECONDS && this.#device !== undefined,
     };
     if (this.#device && !this.#state.full) this.#useDevice(this.#device);
+    if (this.#device) this.#followButtons(this.#device);
     if (this.#computer.isConnected) {
       this.#computer.second();
       this.#state = { ...this.#state, usb: this.#usb() };
@@ -336,15 +354,20 @@ export class Walk {
     this.#afterUsb(this.#device);
   }
 
-  #useDevice(device: Device): void {
+  /** Returns whether the device still has power. */
+  #untilPowerCut(use: (device: Device) => void): boolean {
+    if (!this.#device) return false;
     try {
-      device.second();
+      use(this.#device);
+      return true;
     } catch (error) {
       if (!(error instanceof PowerCut)) throw error;
       this.#powerOff();
-      return;
+      return false;
     }
-    this.#show(device);
+  }
+  #useDevice(device: Device): void {
+    if (this.#untilPowerCut(() => device.second())) this.#show(device);
   }
 
   #show(device: Device): void {
@@ -381,6 +404,7 @@ export class Walk {
         -ERRORS_SHOWN,
       ),
       guidance: device.guidance,
+      screen: device.screen,
       team: device.team,
       ...this.#stored(device),
       full: memory.free === 0,
@@ -403,6 +427,19 @@ export class Walk {
 
   #followed(device: Device): Pick<Snapshot, "mode" | "line" | "guidance"> {
     return { mode: device.guideMode, line: device.line, guidance: device.guidance };
+  }
+
+  /** A press of the select button can begin or end the guiding. The walker then does as it says. */
+  #followButtons(device: Device): void {
+    this.#state = { ...this.#state, screen: device.screen };
+    if (device.guideMode === this.#state.mode) return;
+    this.#state = { ...this.#state, ...this.#followed(device) };
+    if (this.#state.mode === "none") {
+      this.#hardware.backToPath();
+      this.#walkerIs("path");
+    } else {
+      this.#walkerIs("guided");
+    }
   }
 
   /** The walker reacts to what the device shows. */
@@ -459,6 +496,7 @@ export class Walk {
 
   #powerOff(): void {
     this.#hardware.pressSos(false);
+    this.#heldFor = 0;
     this.#device = undefined;
     this.#computer.pull();
     this.#cutAt = {
@@ -535,6 +573,14 @@ export class Walk {
     if (!this.#device) return;
     this.#hardware.pressSos(true);
     this.#releaseAt = this.#state.seconds + HOLD_SECONDS;
+  }
+  /** The select button: a press goes to the next page, and a hold does what the page offers. */
+  pressSelect(hold: boolean): void {
+    if (!this.#device) return;
+    this.#heldFor = hold ? HOLD_TICKS : PRESS_TICKS;
+    this.#pressedAt = this.#state.seconds;
+    // The button is up again in the same second.
+    this.second();
   }
   setMateCalls(mateCalls: boolean): void {
     this.#hardware.setCalling(CALLER, mateCalls);

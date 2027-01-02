@@ -85,7 +85,16 @@ const parts: DemoPart[] = [
     text: "A small AI model tells walking, running and lying still apart",
     kind: "real",
   },
-  { name: "Real hardware", text: "Nothing has run on a real board yet", kind: "planned" },
+  {
+    name: "Screen",
+    text: "Every dot is drawn by the code for the T-Beam Supreme",
+    kind: "real",
+  },
+  {
+    name: "Real hardware",
+    text: "The programs for two boards are built, and have not run on one yet",
+    kind: "planned",
+  },
 ];
 
 export function Parts(): ComponentChildren {

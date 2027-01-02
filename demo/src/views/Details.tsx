@@ -65,7 +65,7 @@ export function Details({
       return (
         <>
           <WithMap control={control} things={["wrong-turn", "back", "save", "straight"]} />
-          <Guide state={state} />
+          <Guide control={control} />
           <Folded title="The same program on several boards">
             <Boards />
           </Folded>

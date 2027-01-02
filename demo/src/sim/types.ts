@@ -50,6 +50,15 @@ export interface Guidance {
   arrow: number;
 }
 
+/** What the device code drew. Black without power, and after a while without a press. */
+export interface ScreenPicture {
+  isOn: boolean;
+  /** Eight dots in a byte, the left one in the lowest bit, row by row from the top. */
+  dots: Uint8Array;
+}
+export const SCREEN_WIDTH = 128;
+export const SCREEN_HEIGHT = 64;
+
 /** In the order of Activity in activity.hpp. */
 export const activities = ["unknown", "lying", "upright", "walking", "running"] as const;
 export type Activity = (typeof activities)[number];
