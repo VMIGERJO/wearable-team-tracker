@@ -105,13 +105,23 @@
 .walk-map .fix {
   fill: var(--second);
 }
-.walk-map .trail {
-  fill: var(--text);
-}
-.walk-map .repaired {
+.walk-map :is(.trail, .late) {
   fill: none;
+  stroke: var(--text);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.walk-map .late {
   stroke: var(--accent);
-  stroke-width: 3;
+  stroke-width: 8;
+}
+.walk-map .edge {
+  stroke: var(--panel);
+  stroke-width: 9;
+}
+.walk-map .late.edge {
+  stroke: var(--text);
+  stroke-width: 12;
 }
 .walk-map .refused {
   fill: none;
@@ -220,16 +230,17 @@
   background: var(--text);
 }
 .legend .trail::before {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--text);
 }
-.legend .repaired::before {
-  width: 0.7rem;
-  height: 0.7rem;
-  border: 2px solid var(--accent);
+.legend .late::before {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--text);
   border-radius: 50%;
+  background: var(--accent);
 }
 .legend .waiting::before {
   border: 2px solid var(--data);
@@ -329,7 +340,7 @@
     min-height: 0;
   }
   .beside :is(.map-text, .mate) text {
-    font-size: 26px;
+    font-size: 34px;
   }
   .beside .walk-map :is(.walker > *, .mate path) {
     transform: scale(1.8);

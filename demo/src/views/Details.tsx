@@ -12,7 +12,7 @@ import { RadioSettings, Team, TeamMessage } from "./Team.tsx";
 import { type ThingName, Try } from "./Try.tsx";
 import type { WalkControl } from "./use-walk.ts";
 import type { Part } from "./views.ts";
-import { WalkMap } from "./WalkMap.tsx";
+import { TeamMap, WalkMap } from "./WalkMap.tsx";
 import { WithoutGps } from "./WithoutGps.tsx";
 
 /** The things to try, next to the map that they change. */
@@ -91,7 +91,7 @@ export function Details({
         <>
           <div className="beside">
             <Try control={control} things={["mate-sos", "weak", "share", "radio"]} />
-            <WalkMap state={state} world={world} trails />
+            <TeamMap state={state} world={world} />
           </div>
           <Team state={state} />
           <Folded title="The radio settings">

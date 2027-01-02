@@ -117,34 +117,52 @@ function Walker({ state, scale }: { state: Snapshot; scale: number }): Component
   );
 }
 
-/** Where the teammates were before. */
+/** Where the teammates were before. A line without length is a dot of the same size on any screen. */
 function Trails({ state }: { state: Snapshot }): ComponentChildren {
   const points = state.team.mates.flatMap(({ trail }) => trail);
   const dots = (wanted: boolean): string =>
     points
       .filter(({ repaired }) => repaired === wanted)
-      .map(({ place }) => dot(place, wanted ? 7 : 4))
+      .map(({ place }) => `M${at(place)}h0`)
       .join("");
+  const [direct, late] = [dots(false), dots(true)];
   return (
     <>
-      <path className="trail" d={dots(false)} />
-      <path className="repaired" d={dots(true)} />
+      <path className="trail edge" d={direct} />
+      <path className="trail" d={direct} />
+      <path className="late edge" d={late} />
+      <path className="late" d={late} />
     </>
   );
 }
 
-function Marks(props: { state: Snapshot; trails: boolean | undefined }): ComponentChildren {
-  const { state, trails } = props;
-  return (
-    <>
-      {trails && <Trails state={state} />}
-      {state.team.mates.map(
-        ({ number, name, place, sos }) =>
-          place && (
-            <Mark key={number} x={place.east} y={HEIGHT - place.north} name={name} sos={sos} />
-          ),
-      )}
-    </>
+/** Of two teammates close together, the southern one has the name below, so that both can be read. */
+const isBelowAnother = (
+  place: Place,
+  mates: readonly { place: Place | undefined }[],
+): boolean =>
+  mates.some(
+    (other) =>
+      other.place !== undefined &&
+      other.place.north > place.north &&
+      other.place.north - place.north < 70 &&
+      Math.abs(other.place.east - place.east) < 90,
+  );
+
+function Mates({ state }: { state: Snapshot }): ComponentChildren {
+  const { mates } = state.team;
+  return mates.map(
+    ({ number, name, place, sos }) =>
+      place && (
+        <Mark
+          key={number}
+          x={place.east}
+          y={HEIGHT - place.north}
+          name={name}
+          sos={sos}
+          nameBelow={isBelowAnother(place, mates)}
+        />
+      ),
   );
 }
 
@@ -161,12 +179,7 @@ function DoubtLegend({ radius, parts }: Snapshot): ComponentChildren {
   );
 }
 
-function Legend(props: {
-  close: boolean;
-  trails: boolean | undefined;
-  state: Snapshot;
-}): ComponentChildren {
-  const { close, trails, state } = props;
+function Legend({ close, state }: { close: boolean; state: Snapshot }): ComponentChildren {
   const { line: followed, mode, saved } = state;
   return (
     <ul className="legend">
@@ -180,35 +193,88 @@ function Legend(props: {
       )}
       {saved.length > 0 && <li className="flag">Saved place</li>}
       {!close && state.team.mates.length > 0 && <li className="mate">Teammate, last heard</li>}
-      {trails && <li className="trail">Where teammates were</li>}
-      {trails && <li className="repaired">The same, from a later message</li>}
       {close && <li className="waiting">Only in memory</li>}
     </ul>
   );
 }
 
-function MapText({ world }: { world: World }): ComponentChildren {
+function TeamLegend({ state }: { state: Snapshot }): ComponentChildren {
+  const isLate = state.team.mates.some(({ trail }) => trail.some(({ repaired }) => repaired));
   return (
-    <g className="map-text">
-      <text x={world.woods[0]?.middle.east} y={HEIGHT - 290} text-anchor="middle">
-        trees
-      </text>
-      <path className="scale" d="M40 575v12h100v-12" />
-      <text x="150" y="589">
-        100 m
-      </text>
-    </g>
+    <ul className="legend">
+      <li className="place">You</li>
+      <li className="mate">Teammate, last heard</li>
+      <li className="trail">Earlier position</li>
+      {isLate && <li className="late">Earlier position, received late</li>}
+    </ul>
   );
 }
 
-/** `close` follows the walker, to show the errors of GPS. `trails` shows where teammates were. */
+const Scale = (): ComponentChildren => (
+  <g className="map-text">
+    <path className="scale" d="M40 575v12h100v-12" />
+    <text x="150" y="589">
+      100 m
+    </text>
+  </g>
+);
+
+function MapText({ world }: { world: World }): ComponentChildren {
+  return (
+    <>
+      <g className="map-text">
+        <text x={world.woods[0]?.middle.east} y={HEIGHT - 290} text-anchor="middle">
+          trees
+        </text>
+      </g>
+      <Scale />
+    </>
+  );
+}
+
+const MapHead = ({ title, state }: { title: string; state: Snapshot }): ComponentChildren => (
+  <div className="map-head">
+    <h2 id="map-title">{title}</h2>
+    <span className="muted small">
+      Invented place, 4 January 2027, {timeOfDay(state.seconds)}
+    </span>
+  </div>
+);
+
+/** Where the teammates are and were. The walker's own track and GPS are left out. */
+export function TeamMap({
+  state,
+  world,
+}: {
+  state: Snapshot;
+  world: World;
+}): ComponentChildren {
+  return (
+    <section className="panel walk-map" aria-labelledby="map-title">
+      <MapHead title="Map" state={state} />
+      <svg
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        role="img"
+        aria-label="Map with the footpath, and where the teammates are and were"
+      >
+        <Ground world={world} scale={1} />
+        <Trails state={state} />
+        <Mates state={state} />
+        <Walker state={state} scale={1} />
+        <Scale />
+      </svg>
+      <TeamLegend state={state} />
+    </section>
+  );
+}
+
+/** `close` follows the walker, to show the errors of GPS. */
 export function WalkMap(props: {
   state: Snapshot;
   world: World;
   close?: boolean;
-  trails?: boolean;
 }): ComponentChildren {
-  const { state, world, close = false, trails } = props;
+  const { state, world, close = false } = props;
   const { fixes, parts, waiting, real, line: followed, mode, here, saved } = state;
   const [track, guess] = useMemo(() => {
     const lines = trackLines(parts);
@@ -230,12 +296,7 @@ export function WalkMap(props: {
   const scale = close ? CLOSE / WIDTH : 1;
   return (
     <section className="panel walk-map" aria-labelledby="map-title">
-      <div className="map-head">
-        <h2 id="map-title">{close ? "Close-up" : "Map"}</h2>
-        <span className="muted small">
-          Invented place, 4 January 2027, {timeOfDay(state.seconds)}
-        </span>
-      </div>
+      <MapHead title={close ? "Close-up" : "Map"} state={state} />
       <svg
         viewBox={view.map((n) => n.toFixed(1)).join(" ")}
         role="img"
@@ -257,12 +318,12 @@ export function WalkMap(props: {
           />
         )}
         <path className="flag" d={saved.map(({ place }) => flag(place)).join("")} />
-        {!close && <Marks state={state} trails={trails} />}
+        {!close && <Mates state={state} />}
         <Doubt state={state} scale={scale} />
         <Walker state={state} scale={scale} />
         {!close && <MapText world={world} />}
       </svg>
-      <Legend close={close} trails={trails} state={state} />
+      <Legend close={close} state={state} />
     </section>
   );
 }

@@ -26,7 +26,7 @@ export function Team({ state }: { state: Snapshot }): ComponentChildren {
           <dd>{all.direct}</dd>
         </div>
         <div>
-          <dt>Filled in from a later message</dt>
+          <dt>Positions received late</dt>
           <dd>{all.repaired}</dd>
         </div>
         <div>

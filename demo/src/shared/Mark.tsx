@@ -7,14 +7,16 @@ export function Mark(props: {
   y: number;
   name: string;
   sos: SosState;
+  /** For a second name in the same spot. */
+  nameBelow?: boolean;
 }): ComponentChildren {
-  const { x, y, name, sos } = props;
+  const { x, y, name, sos, nameBelow = false } = props;
   const calls = needsHelp({ sos });
   return (
     <g className={calls ? "mate calls" : "mate"} transform={`translate(${x} ${y})`}>
       {calls && <circle r="26" />}
       <path d="M-8 -8h16v16h-16z" />
-      <text y="-20" text-anchor="middle">
+      <text y={nameBelow ? 48 : -24} text-anchor="middle">
         {name}
       </text>
     </g>
