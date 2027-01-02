@@ -26,7 +26,7 @@ TEST(Parts, TT15_EachBoardHasTheFunctionsOfItsVersion) {
     const std::map<std::string, Row> table{
         {"t_beam_supreme", {true, true, Arrow::kAlways, true, true, true}},
         {"t_echo_lite", {true, true, Arrow::kWhileMoving, false, false, true}},
-        {"cold_chain", {false, false, Arrow::kNever, false, false, false}},
+        {"xiao_lora", {false, false, Arrow::kNever, false, false, false}},
     };
     const auto row = table.find(BOARD_FOLDER);
     if (row == table.end()) {

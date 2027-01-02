@@ -19,7 +19,7 @@ Date: 30 December 2026. Scope: the interfaces, the simulated walk, and the track
 | Test | Result |
 | --- | --- |
 | Every `#include` in `core` | Only the project, device-kit and the C++ standard library |
-| The same tests with the parts list of each of the three boards | Pass on a laptop. The cold chain board skips the walk, because it has no GPS |
+| The same tests with the parts list of each of the three boards | Pass on a laptop. The XIAO LoRa board skips the walk, because it has no GPS |
 
 ## Sensors
 

@@ -30,8 +30,8 @@ export const boards: readonly Board[] = [
     withoutGps: "Shows the last position",
   },
   {
-    folder: "cold_chain",
-    name: "Cold chain board",
+    folder: "xiao_lora",
+    name: "XIAO LoRa board",
     parts: [false, false, false, false, false, true],
     records: "No, radio only",
     guides: "No",

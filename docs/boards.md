@@ -23,7 +23,7 @@ The two that are not used yet may change when the first code needs them.
 
 `boards/<name>/board.hpp` lists the parts of a board. `FunctionsOf` works out what the device can do with them:
 
-| Function | T-Beam Supreme | T-Echo Lite | Cold chain board |
+| Function | T-Beam Supreme | T-Echo Lite | XIAO LoRa board |
 | --- | --- | --- | --- |
 | Share its position | Yes | Yes | Yes, from a fixed place |
 | Record a track, follow a route | Yes | Yes | No |
