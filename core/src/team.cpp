@@ -1,6 +1,7 @@
 #include "team_tracker/team.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "device_kit/byte_order.hpp"
 
@@ -87,11 +88,14 @@ Team::SetupStatus Team::SetUp(const std::uint8_t* data, std::size_t size) {
 
 void Team::Here(const TrackPoint& here, std::uint32_t steps) {
     steps_ = steps;
-    has_fix_ = here.has_position;
-    if (has_fix_) {
+    has_position_now_ = here.has_position;
+    if (has_position_now_) {
         has_position_ = true;
         position_ = here.position;
         position_at_ = devices_.clock.NowMicros();
+        is_estimated_ = here.is_estimated;
+        radius_ = static_cast<std::uint16_t>(
+            std::min(std::ceil(here.radius), static_cast<float>(TeamMessage::kMostRadius)));
     }
 }
 
@@ -225,17 +229,16 @@ void Team::TakePiece(const device_kit::Message& sealed, std::uint64_t now) {
     }
 }
 
-void Team::AddToTrail(Teammate& mate, const Position& position, std::uint64_t at,
-                      bool is_repaired) {
+void Team::AddToTrail(Teammate& mate, const TrailPoint& point) {
     // Someone without GPS sends the same position again.
-    if (mate.trail_count > 0 && at < mate.trail[mate.trail_count - 1].at + 2 * kSecond) {
+    if (mate.trail_count > 0 && point.at < mate.trail[mate.trail_count - 1].at + 2 * kSecond) {
         return;
     }
     if (mate.trail_count == kTrailPoints) {
         std::copy(mate.trail.begin() + 1, mate.trail.end(), mate.trail.begin());
         --mate.trail_count;
     }
-    mate.trail[mate.trail_count++] = {position, at, is_repaired};
+    mate.trail[mate.trail_count++] = point;
 }
 
 // The numbers of the messages tell which ones were lost. Their positions may be in this one.
@@ -265,10 +268,11 @@ void Team::CountPositions(Teammate& mate, const TeamMessage& message, std::uint6
         if (!earlier.is_known || (goes_on && i > missed)) {
             continue;
         }
-        AddToTrail(mate, earlier.position, before(at, earlier.older), true);
+        AddToTrail(mate,
+                   {earlier.position, before(at, earlier.older), true, earlier.is_estimated});
         ++repaired;
     }
-    AddToTrail(mate, message.position, at, false);
+    AddToTrail(mate, {message.position, at, false, message.is_estimated});
     ++mate.direct;
     if (goes_on) {
         mate.repaired += repaired;
@@ -292,6 +296,8 @@ void Team::Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t n
         mate.position = message.position;
         mate.position_at = now;
         mate.age_then = message.age;
+        mate.is_estimated = message.is_estimated;
+        mate.radius = message.radius;
     }
     // A device whose flash failed forgets its call. Only an end that was sent counts as one.
     if (message.sos != SosState::kNone) {
@@ -360,7 +366,7 @@ void Team::Send(std::uint64_t now) {
     }
     ++sent_;
     ++sequence_;
-    earlier_ = {SentPosition{has_position_, position_, position_at_}, earlier_[0]};
+    earlier_ = {SentPosition{has_position_, position_, position_at_, is_estimated_}, earlier_[0]};
     has_sent_ = true;
     has_news_ = false;
     sent_at_ = now;
@@ -429,12 +435,14 @@ TeamMessage Team::Compose(std::uint64_t now) {
         const SentPosition& sent = earlier_[i];
         const std::uint64_t older = sent.is_known ? SecondsSince(sent.at, position_at_) : 0;
         message.earlier[i] = {sent.is_known && older <= 0xFFFF, sent.position,
-                              static_cast<std::uint16_t>(older)};
+                              static_cast<std::uint16_t>(older), sent.is_estimated};
     }
     message.has_position = has_position_;
     message.position = position_;
     message.age = static_cast<std::uint16_t>(
         std::min<std::uint32_t>(SecondsSince(position_at_, now), TeamMessage::kMostAge));
+    message.is_estimated = is_estimated_;
+    message.radius = radius_;
     message.time = slots_.Level(now);
     message.sos = sos_;
     message.sos_id = sos_id_;
@@ -460,6 +468,8 @@ TeamRow Team::Row(std::uint8_t number) const {
         row.has_position = has_position_;
         row.position = position_;
         row.age = has_position_ ? SecondsSince(position_at_, now) : 0;
+        row.is_estimated = is_estimated_;
+        row.radius = radius_;
         row.sos = sos_;
         return row;
     }
@@ -473,9 +483,11 @@ TeamRow Team::Row(std::uint8_t number) const {
     row.has_position = mate.has_position;
     if (mate.has_position) {
         row.position = mate.position;
+        row.is_estimated = mate.is_estimated;
+        row.radius = mate.radius;
         row.age = mate.age_then + SecondsSince(mate.position_at, now);
         // An own position from before GPS was lost would give a wrong direction.
-        row.has_distance = has_fix_;
+        row.has_distance = has_position_now_;
     }
     if (row.has_distance) {
         const Spot offset = OffsetMetres(position_, mate.position);

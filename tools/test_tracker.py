@@ -67,6 +67,21 @@ class WithDevice(unittest.TestCase):
             self.assertGreater(len(points), 590)
             self.assertTrue(all(51.4 < float(p.attrib["lat"]) < 51.6 for p in points))
 
+    def test_tt10_estimates_are_marked_in_the_file(self) -> None:
+        tracker = self.start(1200, team="estimate")
+        tracker.end_walk(1)
+        points = tool.points_of(tracker.copy(tracker.walks()[0]))
+        self.assertGreater(len(points), 590)
+        start = points[0].time
+        for point in points:
+            if abs(point.time - start - 600) > 10:
+                self.assertEqual(point.radius is not None, point.time - start > 600)
+        self.assertGreater(points[-1].radius, 50)
+        root = ET.fromstring(tool.to_gpx(points, "Walk 1", []))
+        comments = [c.text for c in root.findall(".//g:trkpt/g:cmt", NAMESPACE)]
+        self.assertEqual(len(comments), sum(p.radius is not None for p in points))
+        self.assertEqual(comments[-1], f"Estimated without GPS, within {points[-1].radius} m")
+
     def test_tt13_goes_on_after_every_pulled_cable(self) -> None:
         whole = self.start(1200)
         whole.end_walk(1)
@@ -135,6 +150,17 @@ class Alone(unittest.TestCase):
         self.assertEqual(saved, [(51.5, -3.0)])
         place = ET.fromstring(tool.to_gpx([], "Walk 1", saved)).find("g:wpt", NAMESPACE)
         self.assertEqual(place.attrib, {"lat": "51.500000", "lon": "-3.000000"})
+
+    def test_tt14_points_without_a_position_do_not_move_the_others(self) -> None:
+        # Points 2, 3 and 5 of a slot have a position. The place of a difference tells its point.
+        pairs = [0, 0, 7 | 9 << 12, 0, 20 | 30 << 12]
+        slot = bytes([0x7A, 0x13, 0b110110, 5]) + struct.pack("<Iii", 100, 51_500_000, 3_000_000)
+        slot += b"".join(pair.to_bytes(3, "little") for pair in pairs[1:]) + bytes(4)
+        points = tool.points_of(slot + bytes(0))
+        self.assertEqual(
+            [(p.time, p.latitude, p.longitude) for p in points],
+            [(102, 51.5, 3.0), (104, 51.500007, 3.000009), (108, 51.50002, 3.00003)],
+        )
 
     def test_tt13_a_shortened_route_stays_close(self) -> None:
         _, points = tool.read_gpx(gpx_route(3000))

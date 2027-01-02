@@ -77,7 +77,7 @@ void Guide::Follow() {
     float course = 0.0F;
     const bool is_walking = course_.Get(now_, course);
     RouteFollower& follower = mode_ == GuideMode::kRoute ? on_route_ : on_way_;
-    follower.Update(spot, is_walking ? &course : nullptr);
+    follower.Update(spot, is_walking ? &course : nullptr, here_.radius);
 }
 
 bool Guide::Get(Guidance& guidance) const {

@@ -15,6 +15,7 @@ constexpr std::uint8_t kHasEnded = 1;
 constexpr std::uint8_t kClockWasSet = 2;
 constexpr unsigned kWasHeard = 1;
 constexpr unsigned kHasPosition = 2;
+constexpr unsigned kIsEstimated = 4;
 
 std::uint16_t WalkOf(const SlotBytes& slot) {
     return static_cast<std::uint16_t>(slot[30] | slot[31] << 8U);
@@ -183,12 +184,14 @@ void Exchange::ShowTeam() {
     for (std::uint8_t number = 1; number <= team_->Count(); ++number) {
         const TeamRow row = team_->Row(number);
         reply_.Put(static_cast<std::uint8_t>((row.was_heard ? kWasHeard : 0U) |
-                                             (row.has_position ? kHasPosition : 0U)));
+                                             (row.has_position ? kHasPosition : 0U) |
+                                             (row.is_estimated ? kIsEstimated : 0U)));
         reply_.Put(static_cast<std::uint8_t>(row.sos));
         reply_.Put(row.heard_ago);
         reply_.Put(row.age);
         reply_.Put(static_cast<std::uint32_t>(row.position.latitude));
         reply_.Put(static_cast<std::uint32_t>(row.position.longitude));
+        reply_.Put(row.radius);
         std::uint8_t length = 0;
         while (row.name[length] != '\0') {
             ++length;

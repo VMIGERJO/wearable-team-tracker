@@ -13,6 +13,8 @@ class StepCounter {
 public:
     void Add(const Acceleration* samples, std::size_t count);
     std::uint32_t Steps() const { return steps_; }
+    // Steps per second over the last few steps. Keeps its value while the wearer stands still.
+    float Cadence() const;
 
 private:
     void Add(const Acceleration& sample);
@@ -21,6 +23,7 @@ private:
     float smooth_ = 0.0F;      // the difference with the average
     bool armed_ = false;       // was low enough since the last step
     int since_step_ = 1000;    // samples
+    float between_steps_ = 27.0F;  // samples, 1.85 steps per second until it is measured
     std::uint32_t steps_ = 0;
 };
 

@@ -78,6 +78,27 @@ TEST_F(GuideTest, TT08_ShowsTurnDistanceAndDirection) {
     EXPECT_FALSE(shown.is_off);
 }
 
+TEST_F(GuideTest, TT10_AnEstimateGivesNoWarningInsideItsCircle) {
+    Load();
+    Walk(0, 300);
+    TrackPoint beside = North(300);
+    beside.position = Moved(beside.position, {-90, 0});
+    beside.is_estimated = true;
+    beside.radius = 70;
+    for (int i = 0; i < 5; ++i) {
+        guide.Update(beside, ++now);
+    }
+    ASSERT_TRUE(guide.Get(shown));
+    EXPECT_FALSE(shown.is_off);
+    EXPECT_NEAR(shown.off, 90, 2);
+    beside.radius = 20;
+    for (int i = 0; i < 5; ++i) {
+        guide.Update(beside, ++now);
+    }
+    ASSERT_TRUE(guide.Get(shown));
+    EXPECT_TRUE(shown.is_off);
+}
+
 TEST_F(GuideTest, TT08_TheArrowComesFromTheCompassOrFromWalking) {
     Load();
     Walk(100, 60);  // the wrong way

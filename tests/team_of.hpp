@@ -20,6 +20,8 @@ using namespace team_tracker;
 inline constexpr std::uint64_t kSecond = SimulatedTeam::kSecond;
 inline constexpr std::uint64_t kMinute = 60 * kSecond;
 inline constexpr Parts kFull{true, true, true, true, true, true};
+// Without GPS this one has only its last position.
+inline constexpr Parts kNoCompass{true, true, false, true, true, true};
 inline constexpr double kHour = 3600;
 
 // A board without GPS hears someone who stands still only when all use the same setting, which is
@@ -39,7 +41,7 @@ protected:
         for (std::size_t i = 0; i < count; ++i) {
             team->members.push_back(std::make_unique<SimulatedMember>(
                 team->net, team->net.AddRadio(), seed * 100 + static_cast<std::uint32_t>(i),
-                i == 0 ? board::kParts : kFull, HostSha256, device_kit::PsaAes256Gcm()));
+                i == 0 ? board::kParts : others_parts, HostSha256, device_kit::PsaAes256Gcm()));
             SimulatedMember& member = *team->members.back();
             member.walk.StartAt(static_cast<double>(i) * 250);
             // Crystals in these boards are at most 10 to 20 millionths off.
@@ -101,5 +103,6 @@ protected:
 
     std::unique_ptr<SimulatedTeam> team = std::make_unique<SimulatedTeam>(1);
     std::vector<std::string> names;
+    Parts others_parts = kFull;
     device_kit::RadioKey key;
 };

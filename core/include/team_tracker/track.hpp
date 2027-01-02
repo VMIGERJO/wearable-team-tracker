@@ -33,9 +33,13 @@ struct SavedPoint {
 struct TrackPoint {
     bool has_position = false;
     Position position;
+    // From steps and compass, because GPS has no position that can be right (TT-10).
+    bool is_estimated = false;
+    float radius = 0.0F;  // metres around the estimate in which the wearer should be
 };
 
 // Up to ten seconds of a walk: one point every two seconds, without gaps.
+// All positions in it come from GPS, or all of them are estimates.
 struct TrackPart {
     std::uint16_t walk = 0;
     std::uint32_t time = 0;  // of the first point
@@ -45,6 +49,8 @@ struct TrackPart {
     std::uint8_t steps = 0;    // since the part before
     bool has_heading = false;
     std::uint16_t heading = 0;  // the average, in hundredths of a degree from magnetic north
+    bool is_estimated = false;
+    float radius = 0.0F;  // the largest, of an estimated part. That has no heading
 };
 
 // The device's own 32 bytes of a slot. docs/track.md has the layout.

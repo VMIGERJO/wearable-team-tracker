@@ -58,7 +58,8 @@ public:
     // Returns false when there is nothing to follow or no position at this moment.
     bool Get(Guidance& guidance) const;
     // Degrees to turn right (or left, when negative) from where the wearer faces. `heading` is that
-    // of the compass, or null on a board without one. Then the arrow works only while walking.
+    // of the compass in hundredths of a degree from true north, or null on a board without one.
+    // Then the arrow works only while walking.
     bool Arrow(const std::uint16_t* heading, float& degrees) const;
 
     // The route or way that is followed, to draw on a map.

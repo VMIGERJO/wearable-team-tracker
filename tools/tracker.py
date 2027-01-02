@@ -136,6 +136,7 @@ class Member:
     place: Optional[tuple[float, float]]
     age: int  # of the place, in seconds
     sos: str
+    radius: Optional[int] = None  # metres around an estimated place, or None when GPS gave it
 
 
 SOS = ("", "SOS, nobody confirmed yet", "SOS, confirmed", "")
@@ -253,15 +254,24 @@ class Tracker:
         at = 4
         out = []
         for number in range(1, count + 1):
-            flags, sos, heard_ago, age, latitude, longitude, size = struct.unpack_from(
-                "<BBIIiiB", reply, at
+            flags, sos, heard_ago, age, latitude, longitude, radius, size = (
+                struct.unpack_from("<BBIIiiHB", reply, at)
             )
-            at += 19
+            at += 21
             name = reply[at : at + size].decode(errors="replace")
             at += size
             place = (latitude / 1e7, longitude / 1e7) if flags & 2 else None
             out.append(
-                Member(name, number == own, bool(flags & 1), heard_ago, place, age, SOS[sos & 3])
+                Member(
+                    name,
+                    number == own,
+                    bool(flags & 1),
+                    heard_ago,
+                    place,
+                    age,
+                    SOS[sos & 3],
+                    radius if flags & 4 else None,
+                )
             )
         return out
 
@@ -274,6 +284,7 @@ class Point:
     time: float
     latitude: float
     longitude: float
+    radius: Optional[int] = None  # metres around an estimate, or None when GPS gave the point
 
 
 def signed(value: int) -> int:
@@ -283,35 +294,34 @@ def signed(value: int) -> int:
 def points_of(walk: bytes) -> list[Point]:
     """Takes the slots apart as docs/track.md describes. Points from before the clock was set get
     their time from the first slot after it. Without one they are left out."""
-    timed: list[tuple[bool, int, Optional[tuple[int, int]]]] = []
+    timed: list[tuple[bool, int, Optional[tuple[int, int]], Optional[int]]] = []
     for at in range(0, len(walk), SLOT):
         slot = walk[at : at + SLOT]
-        if slot[0] != 0x7A or slot[1] != 0x13:  # version 1, points
+        if slot[0] != 0x7A or slot[1] not in (0x13, 0x15):  # version 1, points and estimates
             continue
         flags, count = slot[2], slot[3]
         start, latitude, longitude = struct.unpack("<Iii", slot[4:16])
-        differences = []
+        radius = 5 * slot[29] if slot[1] == 0x15 else None
+        differences = [(0, 0)]
         for i in range(16, 28, 3):
             both = int.from_bytes(slot[i : i + 3], "little")
             differences.append((signed(both & 0xFFF), signed(both >> 12)))
-        first = next((i for i in range(count) if flags >> i & 1), count)
-        others = iter(differences)
         for i in range(count):
             place = None
             if flags >> i & 1:
-                north, east = (0, 0) if i == first else next(others)
+                north, east = differences[i]
                 place = (latitude + north, longitude + east)
-            timed.append((bool(flags & 0x20), start + 2 * i, place))
+            timed.append((bool(flags & 0x20), start + 2 * i, place, radius))
     shift: Optional[int] = None
-    for (was_set, before, _), (is_set, after, _) in zip(timed, timed[1:]):
+    for (was_set, before, *_), (is_set, after, *_) in zip(timed, timed[1:]):
         if is_set and not was_set:
             shift = after - before - 2
             break
     out = []
-    for is_set, seconds, place in timed:
+    for is_set, seconds, place, radius in timed:
         if place is not None and (is_set or shift is not None):
             moment = seconds if is_set else seconds + (shift or 0)
-            out.append(Point(moment, place[0] / 1e6, place[1] / 1e6))
+            out.append(Point(moment, place[0] / 1e6, place[1] / 1e6, radius))
     return out
 
 
@@ -347,6 +357,8 @@ def to_gpx(points: list[Point], name: str, saved: list[tuple[float, float]]) -> 
             segment, "trkpt", lat=f"{point.latitude:.6f}", lon=f"{point.longitude:.6f}"
         )
         ET.SubElement(item, "time").text = iso(point.time)
+        if point.radius is not None:
+            ET.SubElement(item, "cmt").text = f"Estimated without GPS, within {point.radius} m"
         before = point
     return ET.tostring(gpx, encoding="unicode", xml_declaration=True) + "\n"
 
@@ -500,6 +512,8 @@ def show_team(members: list[Member]) -> str:
         else:
             latitude, longitude = member.place
             text = f"{latitude:.5f}, {longitude:.5f}, {member.age} s ago"
+            if member.radius is not None:
+                text += f", estimated within {member.radius} m"
         name = f"{member.name} (this tracker)" if member.is_own else member.name
         lines.append(f"{name}: {text}" + (f". {member.sos}" if member.sos else ""))
     return "\n".join(lines)

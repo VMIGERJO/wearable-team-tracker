@@ -3,8 +3,9 @@
 // tested against it.
 //
 // Usage: usb_device <seconds to walk first> [<bytes after which the cable is pulled, each time>]
-//                   [team]
-// With `team` it has walked with two teammates (TT-01).
+//                   [team | estimate]
+// With `team` it has walked with two teammates (TT-01). With `estimate` it has a compass and a
+// motion sensor, and GPS stopped halfway (TT-10).
 #include <fcntl.h>
 #include <poll.h>
 #include <stdlib.h>
@@ -114,6 +115,7 @@ int main(int count, char** arguments) {
     SimulatedFlash route_flash(18 * device_kit::kSectorSize, 3);
     SimulatedTeam team(1);
     const bool has_team = count > 3 && std::string(arguments[3]) == "team";
+    const bool has_estimate = count > 3 && std::string(arguments[3]) == "estimate";
     device_kit::RadioKey key{1, 2, 3};
     for (std::uint8_t i = 0; i < 3; ++i) {
         team.members.push_back(std::make_unique<SimulatedMember>(
@@ -133,6 +135,12 @@ int main(int count, char** arguments) {
     SimulatedClock clock(walk);
     TrackerDevices devices{clock, log};
     devices.gps = &gps;
+    SimulatedMotion motion(walk);
+    SimulatedCompass compass(walk);
+    if (has_estimate) {
+        devices.motion = &motion;
+        devices.compass = &compass;
+    }
     devices.numbers = &numbers;
     Tracker tracker(devices, HostSha256, kDevice);
     const auto guide = std::make_unique<Guide>();
@@ -144,7 +152,13 @@ int main(int count, char** arguments) {
     }
     exchange.Boot();
     for (int second = 0; second < seconds; ++second) {
-        team.Advance(1);
+        if (has_estimate) {
+            // Without the team, which would take the samples of the motion sensor.
+            walk.BlockGps(second >= seconds / 2);
+            walk.AdvanceSecond();
+        } else {
+            team.Advance(1);
+        }
         tracker.Second();
     }
     std::printf("%s\n", terminal.Name());

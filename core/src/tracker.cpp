@@ -1,8 +1,10 @@
 #include "team_tracker/tracker.hpp"
 
 #include <array>
+#include <cmath>
 
 #include "team_tracker/crc32.hpp"
+#include "team_tracker/magnetic_north.hpp"
 #include "team_tracker/safe_store.hpp"
 
 namespace team_tracker {
@@ -22,6 +24,8 @@ RecordStatus Tracker::Second() {
     ReadSteps();
     ReadPosition();
     has_heading_ = devices_.compass != nullptr && devices_.compass->Read(heading_);
+    FindNorth();
+    ContinuePosition();
     // Between two walks there is nothing to store.
     if (devices_.clock.Uptime() % kSecondsPerPoint != 0 || !recorder_.IsRecording()) {
         return RecordStatus::kOk;
@@ -32,7 +36,7 @@ RecordStatus Tracker::Second() {
 }
 
 RecordStatus Tracker::SavePoint() {
-    if (!here_.has_position) {
+    if (!here_.has_position || here_.is_estimated) {
         return RecordStatus::kNotStarted;
     }
     return recorder_.SavePoint(Time(), here_.position);
@@ -128,7 +132,37 @@ void Tracker::ReadPosition() {
     satellites_ = has_fix ? fix.satellites : std::uint8_t{0};
     here_ = {};
     if (has_fix && jumps_.Accept(fix.position, devices_.clock.Uptime())) {
-        here_ = {true, fix.position};
+        here_.has_position = true;
+        here_.position = fix.position;
+    }
+}
+
+// Once is enough: on foot it changes by far less than the compass is off.
+void Tracker::FindNorth() {
+    std::uint32_t now = 0;
+    if (!knows_north_ && here_.has_position && devices_.clock.Now(now)) {
+        knows_north_ = true;
+        magnetic_north_ = MagneticNorth(here_.position, now);
+    }
+}
+
+std::uint16_t Tracker::TrueHeading() const {
+    const auto turned = static_cast<std::int32_t>(std::lround(magnetic_north_ * 100.0F));
+    return static_cast<std::uint16_t>((heading_ + turned + 36000) % 36000);
+}
+
+void Tracker::ContinuePosition() {
+    if (devices_.motion == nullptr || devices_.compass == nullptr) {
+        return;
+    }
+    const float direction = static_cast<float>(TrueHeading()) / 100.0F;
+    reckoning_.Walk(Steps() - steps_reckoned_, steps_.Cadence(),
+                    has_heading_ ? &direction : nullptr);
+    steps_reckoned_ = Steps();
+    reckoning_.Gps(here_.has_position ? &here_.position : nullptr);
+    if (!here_.has_position && reckoning_.Get(here_.position, here_.radius)) {
+        here_.has_position = true;
+        here_.is_estimated = true;
     }
 }
 

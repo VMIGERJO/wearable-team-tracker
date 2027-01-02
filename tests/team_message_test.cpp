@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <memory>
 #include <set>
@@ -227,8 +228,8 @@ TEST(TeamMessage, TT06_CarriesTheTwoPositionsBeforeThisOne) {
     TeamMessage message = Example();
     message.sequence = 250;
     const auto [latitude, longitude] = message.position;
-    message.earlier[0] = {true, {latitude - 6'400, longitude + 9'960}, 50};
-    message.earlier[1] = {true, {latitude - 204'700, longitude + 204'700}, 510};
+    message.earlier[0] = {true, {latitude - 6'400, longitude + 9'960}, 51};
+    message.earlier[1] = {true, {latitude - 204'700, longitude + 204'700}, 508, true};
     TeamMessage read;
     ASSERT_TRUE(Decode(Encode(message), read));
     EXPECT_EQ(read.sequence, 250);
@@ -237,7 +238,8 @@ TEST(TeamMessage, TT06_CarriesTheTwoPositionsBeforeThisOne) {
         const Position& sent = message.earlier[i].position;
         EXPECT_LE(std::abs(read.earlier[i].position.latitude - sent.latitude), 50);
         EXPECT_LE(std::abs(read.earlier[i].position.longitude - sent.longitude), 50);
-        EXPECT_EQ(read.earlier[i].older, message.earlier[i].older);
+        EXPECT_NEAR(read.earlier[i].older, message.earlier[i].older, 2);
+        EXPECT_EQ(read.earlier[i].is_estimated, i == 1);
     }
 }
 
@@ -252,6 +254,36 @@ TEST(TeamMessage, TT06_AnEarlierPositionThatDoesNotFitIsLeftOut) {
         message.earlier[0].is_known = wrong != 3;
         ASSERT_TRUE(Decode(Encode(message), read));
         EXPECT_FALSE(read.earlier[0].is_known) << wrong;
+    }
+}
+
+// TT-10
+
+TEST(TeamMessage, TT10_AnEstimateHasItsRadiusInThePlaceOfTheAge) {
+    TeamMessage message = Example();
+    message.is_estimated = true;
+    for (const std::uint16_t radius : std::array<std::uint16_t, 4>{0, 137, 0x7FFE, 0xFFFF}) {
+        message.radius = radius;
+        TeamMessage read;
+        ASSERT_TRUE(Decode(Encode(message), read));
+        EXPECT_TRUE(read.has_position);
+        EXPECT_TRUE(read.is_estimated);
+        EXPECT_EQ(read.radius, std::min(radius, TeamMessage::kMostRadius));
+        EXPECT_EQ(read.age, 0);
+        EXPECT_EQ(read.position, message.position);
+    }
+}
+
+TEST(TeamMessage, TT10_AnOldPositionIsNeverTakenForAnEstimate) {
+    TeamMessage message = Example();
+    for (const std::uint16_t age :
+         std::array<std::uint16_t, 5>{0, 4711, 0x7FFF, 0x8000, 0xFFFF}) {
+        message.age = age;
+        TeamMessage read;
+        ASSERT_TRUE(Decode(Encode(message), read));
+        EXPECT_TRUE(read.has_position);
+        EXPECT_FALSE(read.is_estimated);
+        EXPECT_EQ(read.age, std::min(age, TeamMessage::kMostAge));
     }
 }
 

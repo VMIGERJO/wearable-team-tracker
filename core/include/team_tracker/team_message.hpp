@@ -37,7 +37,8 @@ inline constexpr std::uint16_t kMostSosId = 0xFFF;
 struct EarlierPosition {
     bool is_known = false;
     Position position;         // exact to half a metre
-    std::uint16_t older = 0;   // than the position of this message, in seconds
+    std::uint16_t older = 0;   // than the position of this message, in seconds, exact to two
+    bool is_estimated = false;
 };
 
 // What one device tells the others. docs/team.md has the layout.
@@ -45,6 +46,10 @@ struct TeamMessage {
     bool has_position = false;
     Position position;
     std::uint16_t age = 0;  // of the position, in seconds. Stops at kMostAge
+    // From steps and compass (TT-10). Such a position is always one of this moment, so the message
+    // has the radius of its circle in the place of the age.
+    bool is_estimated = false;
+    std::uint16_t radius = 0;  // metres. Stops at kMostRadius
     TimeLevel time = TimeLevel::kNone;
     SosState sos = SosState::kNone;
     std::uint16_t sos_id = 0;
@@ -59,7 +64,8 @@ struct TeamMessage {
 
     std::uint16_t session = 0;  // of the sender. Comes from the head when a message is opened
 
-    static constexpr std::uint16_t kMostAge = 0xFFFE;
+    static constexpr std::uint16_t kMostAge = 0x7FFF;
+    static constexpr std::uint16_t kMostRadius = 0x7FFE;
 };
 
 // A piece of a route, or a spare piece (TT-07).

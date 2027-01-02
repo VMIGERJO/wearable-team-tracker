@@ -24,6 +24,7 @@ struct Seen {
     std::uint32_t heard_ago = 0;
     std::uint32_t age = 0;
     Position position;
+    std::uint32_t radius = 0;
     std::string name;
 };
 
@@ -53,17 +54,18 @@ protected:
         std::vector<Seen> out;
         std::size_t at = 4;
         for (int i = 0; i < reply->at(1); ++i) {
-            const std::size_t length = reply->at(at + 18);
+            const std::size_t length = reply->at(at + 20);
             out.push_back({reply->at(at),
                            reply->at(at + 1),
                            Number32(*reply, at + 2),
                            Number32(*reply, at + 6),
                            {static_cast<std::int32_t>(Number32(*reply, at + 10)),
                             static_cast<std::int32_t>(Number32(*reply, at + 14))},
-                           std::string(reply->begin() + static_cast<std::ptrdiff_t>(at + 19),
+                           Number32(*reply, at + 18) & 0xFFFFU,
+                           std::string(reply->begin() + static_cast<std::ptrdiff_t>(at + 21),
                                        reply->begin() +
-                                           static_cast<std::ptrdiff_t>(at + 19 + length))});
-            at += 19 + length;
+                                           static_cast<std::ptrdiff_t>(at + 21 + length))});
+            at += 21 + length;
         }
         EXPECT_EQ(at, reply->size());
         return out;
@@ -108,6 +110,21 @@ TEST_F(TeamOverUsb, TT01_TheLaptopSeesTheTeam) {
     }
     EXPECT_NE(seen[1].sos, 0);
     EXPECT_EQ(seen[2].sos, 0);
+}
+
+TEST_F(TeamOverUsb, TT10_TheLaptopSeesWhichPositionIsAnEstimate) {
+    if (!FunctionsOf(board::kParts).continue_without_gps) {
+        GTEST_SKIP() << board::kName << " makes no estimates";
+    }
+    ASSERT_TRUE(computer.Ask(Ask::kSetUpTeam, SetupMessage(1, key, {"Anna", "Bram"})));
+    team.Advance(200);
+    team.members[0]->walk.BlockGps(true);
+    team.Advance(100);
+    const auto seen = See();
+    ASSERT_EQ(seen.size(), 2U);
+    EXPECT_EQ(seen[0].flags, 7);
+    EXPECT_EQ(seen[0].radius, team.members[0]->Team().Row(1).radius);
+    EXPECT_GT(seen[0].radius, 15U);
 }
 
 TEST_F(TeamOverUsb, TT01_ATeamThatCannotBeReadLeavesTheOldOne) {

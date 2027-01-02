@@ -57,6 +57,7 @@ TEST_F(TeamOf, TT01_TheAgeGoesOnWhenATeammateIsOutOfReach) {
 
 // The age is that of the position and not of the message.
 TEST_F(TeamOf, TT01_ATeammateWithoutGpsSendsItsLastPositionWithItsAge) {
+    others_parts = kNoCompass;
     Create(3);
     team->Advance(300);
     Member(2).walk.BlockGps(true);
@@ -67,6 +68,7 @@ TEST_F(TeamOf, TT01_ATeammateWithoutGpsSendsItsLastPositionWithItsAge) {
 }
 
 TEST_F(TeamOf, TT01_WithoutAnOwnPositionThereIsNoDistance) {
+    others_parts = kNoCompass;
     Create(3);
     team->Advance(300);
     Member(2).walk.BlockGps(true);
@@ -110,8 +112,9 @@ TEST_F(TeamOf, TT01_TheFirstPositionGoesOutSoonAlsoFromSomeoneWhoIsStill) {
     EXPECT_TRUE(Device(1).Row(2).has_position);
 }
 
-// After 18 hours the two bytes for the age are full.
+// After 9 hours the 15 bits for the age are full.
 TEST_F(TeamOf, TT01_AVeryOldPositionDoesNotBecomeNew) {
+    others_parts = kNoCompass;
     Create(2);
     StandAll();
     team->Advance(kToBeHeard);
@@ -121,6 +124,74 @@ TEST_F(TeamOf, TT01_AVeryOldPositionDoesNotBecomeNew) {
     team->Advance(11);
     EXPECT_LE(Device(1).Row(2).heard_ago, 11U);
     EXPECT_GE(Device(1).Row(2).age, TeamMessage::kMostAge);
+}
+
+// TT-10
+
+TEST_F(TeamOf, TT10_TheOthersSeeAnEstimateWithItsCircle) {
+    Create(3);
+    team->Advance(400);
+    EXPECT_FALSE(Device(1).Row(2).is_estimated);
+    Member(2).walk.BlockGps(true);
+    std::uint16_t before = 0;
+    for (int i = 0; i < 6; ++i) {
+        team->Advance(100);
+        const TeamRow row = Device(1).Row(2);
+        ASSERT_TRUE(row.is_estimated);
+        EXPECT_LE(row.age, 61U);
+        EXPECT_GE(row.radius, before);
+        before = row.radius;
+        const Place shown = ToPlace(row.position);
+        const Place real = Member(2).walk.TruePlace();
+        EXPECT_LT(std::hypot(shown.east - real.east, shown.north - real.north),
+                  row.radius + row.age * 1.5);
+    }
+    EXPECT_GT(before, 40);
+    // Its own list, and the distances in it, go on.
+    EXPECT_TRUE(Device(2).Row(2).is_estimated);
+    EXPECT_TRUE(Device(2).Row(3).has_distance);
+    Member(2).walk.BlockGps(false);
+    team->Advance(61);
+    EXPECT_FALSE(Device(1).Row(2).is_estimated);
+    EXPECT_EQ(Device(1).Row(2).radius, 0);
+}
+
+TEST_F(TeamOf, TT10_TheLineBehindATeammateTellsWhatWasEstimated) {
+    Create(2);
+    team->Advance(200);
+    Member(2).walk.BlockGps(true);
+    team->net.SetLoss(0.5);  // some of them arrive in a later message
+    team->Advance(300);
+    team->net.SetLoss(0);
+    Member(2).walk.BlockGps(false);
+    team->Advance(70);
+    std::array<TrailPoint, Team::kTrailPoints> trail;
+    const std::size_t count = Device(1).Trail(2, trail);
+    int estimated = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        // The time of a repaired one is exact to some seconds.
+        const double second = static_cast<double>(trail[i].at) / kSecond;
+        if (second > 206 && second < 494) {
+            EXPECT_TRUE(trail[i].is_estimated) << second;
+            ++estimated;
+        } else if (second < 194 || second > 506) {
+            EXPECT_FALSE(trail[i].is_estimated) << second;
+        }
+    }
+    EXPECT_GE(estimated, 2);
+}
+
+TEST_F(TeamOf, TT10_ACallForHelpCarriesTheEstimate) {
+    Create(2);
+    team->Advance(400);
+    Member(2).walk.BlockGps(true);
+    team->Advance(300);
+    HoldSos(2);
+    team->Advance(12);
+    const TeamRow row = Device(1).Row(2);
+    EXPECT_NE(row.sos, SosState::kNone);
+    EXPECT_TRUE(row.is_estimated);
+    EXPECT_LE(row.age, 12U);
 }
 
 // TT-02
@@ -410,6 +481,7 @@ TEST_F(TeamOf, TT04_SurvivesLosingMostMessages) {
 }
 
 TEST_F(TeamOf, TT04_ACallSendsTheLastPositionWithItsAge) {
+    others_parts = kNoCompass;
     Create(2);
     team->Advance(300);
     Member(2).walk.BlockGps(true);

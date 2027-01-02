@@ -55,13 +55,28 @@ private:
     std::mt19937 random_;
 };
 
+// What differs from one walker and one place to the next. The sizes are estimates.
+struct Person {
+    double step_length = 0.72;  // metres, at the usual speed
+    double length_varies = 0;   // as a share, over about two minutes: soft ground, slopes, tiredness
+    double pace_varies = 0;     // as a share, over about five minutes
+    double magnetic_north = 2;  // degrees east of true north, invented
+    double metal = 6;           // degrees at most that metal on the body pulls the compass aside
+    double metal_at = 40;       // the direction in which that is zero, in degrees west of north
+    double worn_at = 0;         // degrees that the device is turned from where the walker goes
+    double compass_wanders = 0;  // degrees, over about a minute: metal along the path
+
+    // Someone else for each seed.
+    static Person Random(std::uint32_t seed);
+};
+
 // Someone who walks round the path with the device on. All sensors belong to the same walker, so
 // they agree with each other as far as their errors allow. The sizes of the errors are estimates.
 class SimulatedWalk {
 public:
     static constexpr double kUsualSpeed = 1.3;  // metres per second
 
-    explicit SimulatedWalk(std::uint32_t seed);
+    explicit SimulatedWalk(std::uint32_t seed, const Person& person = {});
 
     void AdvanceSecond();
     void SetStanding(bool standing) { standing_ = standing; }
@@ -79,6 +94,8 @@ public:
     // What really happens. The device never sees this.
     std::uint32_t Seconds() const { return seconds_; }
     double Distance() const { return distance_; }
+    // All metres walked, also away from the path.
+    double Walked() const { return walked_; }
     Place TruePlace() const { return OnPath() ? path_.At(distance_) : place_; }
     double TrueDirection() const { return OnPath() ? path_.Direction(distance_) : direction_; }
     std::uint32_t TrueSteps() const { return static_cast<std::uint32_t>(steps_); }
@@ -112,11 +129,18 @@ private:
 
     Path path_;
     Noise noise_;
+    Person person_;
+    // For what changes slowly. Its own row of numbers, so that the rest stays the same without it.
+    Noise slow_;
+    double length_now_ = 0;
+    double pace_now_ = 0;
+    double wander_now_ = 0;
     std::uint32_t seconds_ = 0;
     double usual_speed_ = kUsualSpeed;
     bool standing_ = false;
     double speed_ = 0;
     double distance_ = 0;
+    double walked_ = 0;
     // Used away from the path.
     Going going_ = Going::kPath;
     Place place_;

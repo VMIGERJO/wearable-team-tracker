@@ -22,6 +22,8 @@ struct Spot {
 
 // Where `to` lies, seen from `from`.
 Spot OffsetMetres(const Position& from, const Position& to);
+// The other way around: the position that lies there, seen from `from`.
+Position Moved(const Position& from, const Spot& offset);
 float Distance(const Spot& a, const Spot& b);
 // Degrees from true north, clockwise, from 0 up to 360.
 float Direction(const Spot& from, const Spot& to);

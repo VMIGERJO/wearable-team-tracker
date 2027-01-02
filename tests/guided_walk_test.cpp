@@ -77,7 +77,7 @@ protected:
         if (kFunctions.direction_arrow == Arrow::kWhileMoving && walk.Seconds() % 12 != 0) {
             return;
         }
-        const std::uint16_t heading = tracker->Heading();
+        const std::uint16_t heading = tracker->TrueHeading();
         float arrow = 0;
         if (guide->Arrow(tracker->HasHeading() ? &heading : nullptr, arrow)) {
             walk.Steer(walk.TrueDirection() + static_cast<double>(arrow));
@@ -254,6 +254,41 @@ TEST_P(GuidedWalk, TT09_BackInAStraightLine) {
     ASSERT_NO_FATAL_FAILURE(WalkToTheEnd(line, 1200));
     EXPECT_LT(seconds, Between(from, start) / 1.3 * 1.25);
     EXPECT_LT(Between(walk.TruePlace(), start), 35);
+}
+
+// The walker follows the arrow over the path, without GPS for the whole way back. The arrow ends
+// where the estimate says, so what counts is the real distance to the start.
+TEST_P(GuidedWalk, TT10_BackToTheStartWithoutGps) {
+    if (!kFunctions.continue_without_gps) {
+        GTEST_SKIP() << board::kName << " has no compass or no motion sensor";
+    }
+    ASSERT_NO_FATAL_FAILURE(Seconds(800));
+    const std::vector<Place> walked = path;
+    walk.BlockGps(true);
+    ASSERT_TRUE(guide->GoBack(tracker->Recorder(), WayBack::kStartOfWalk, false));
+    ASSERT_NO_FATAL_FAILURE(WalkToTheEnd(walked, 1500));
+    EXPECT_FALSE(warned);
+    const TrackPoint& here = tracker->Here();
+    ASSERT_TRUE(here.is_estimated);
+    EXPECT_LT(Between(ToPlace(here.position), walk.TruePlace()), here.radius);
+    EXPECT_LT(Between(walk.TruePlace(), walked.front()), 150);  // one in ten may be over 100 m off
+    RecordProperty("missed", static_cast<int>(Between(walk.TruePlace(), walked.front())));
+}
+
+TEST_P(GuidedWalk, TT10_GoesOnAfterFiveMinutesWithoutGps) {
+    if (!kFunctions.continue_without_gps) {
+        GTEST_SKIP() << board::kName << " has no compass or no motion sensor";
+    }
+    ASSERT_NO_FATAL_FAILURE(LoadRoute("loop.json"));
+    for (int second = 0; second < 900; ++second) {
+        walk.BlockGps(second >= 300 && second < 600);
+        ASSERT_NO_FATAL_FAILURE(Second());
+        LookAtTheArrow();
+    }
+    walk.BlockGps(false);
+    ASSERT_NO_FATAL_FAILURE(WalkToTheEnd(Footpath(), 2400));
+    EXPECT_LT(strayed, kMostStrayed);
+    EXPECT_LT(Between(walk.TruePlace(), walk.Way().At(0)), 35);
 }
 
 INSTANTIATE_TEST_SUITE_P(Walkers, GuidedWalk, ::testing::Range(1U, 11U));

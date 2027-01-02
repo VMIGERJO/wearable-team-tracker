@@ -48,7 +48,28 @@ double Turned(double degrees) {
     return rest < 0 ? rest + 360 : rest;
 }
 
+// The next second of something that changes slowly, with an average of 0 and a deviation of 1. After
+// this many seconds most of it is new.
+double Drift(double now, double seconds, Noise& noise) {
+    const double keep = std::exp(-1 / seconds);
+    return keep * now + std::sqrt(1 - keep * keep) * noise.Normal();
+}
+
 }  // namespace
+
+Person Person::Random(std::uint32_t seed) {
+    Noise noise(seed ^ 0x50455253U);
+    Person person;
+    person.step_length = 0.72 + 0.06 * noise.Normal();
+    person.length_varies = 0.04;
+    person.pace_varies = 0.07;
+    person.magnetic_north = 2 + noise.Normal();
+    person.metal = 8 * noise.Uniform();
+    person.metal_at = 360 * noise.Uniform();
+    person.worn_at = 5 * noise.Normal();
+    person.compass_wanders = 4;
+    return person;
+}
 
 team_tracker::Position ToPosition(const Place& place) {
     return {kMapCorner.latitude + static_cast<std::int32_t>(std::lround(
@@ -118,7 +139,8 @@ double Noise::Normal() {
     return size * std::cos(2 * kPi * Uniform());
 }
 
-SimulatedWalk::SimulatedWalk(std::uint32_t seed) : noise_(seed) {
+SimulatedWalk::SimulatedWalk(std::uint32_t seed, const Person& person)
+    : noise_(seed), person_(person), slow_(seed ^ 0x534C4F57U) {
     MoveGps();
     MoveCompass();
 }
@@ -155,6 +177,7 @@ void SimulatedWalk::TurnToPath() {
 }
 
 void SimulatedWalk::Move(double metres) {
+    walked_ += metres;
     if (OnPath()) {
         distance_ += metres;
         return;
@@ -167,8 +190,12 @@ void SimulatedWalk::Walk() {
     constexpr int kRate = team_tracker::MotionSensor::kSamplesPerSecond;
     constexpr std::size_t kKept = 3 * kRate;
     // Somewhat faster and slower all the time.
-    speed_ = standing_ ? 0 : usual_speed_ * (1 + 0.06 * noise_.Normal());
-    const double step_length = 0.72 * std::sqrt(usual_speed_ / kUsualSpeed);
+    length_now_ = Drift(length_now_, 120, slow_);
+    pace_now_ = Drift(pace_now_, 300, slow_);
+    const double pace = usual_speed_ * (1 + person_.pace_varies * pace_now_);
+    speed_ = standing_ ? 0 : pace * (1 + 0.06 * noise_.Normal());
+    const double step_length = person_.step_length * std::sqrt(pace / kUsualSpeed) *
+                               (1 + person_.length_varies * length_now_);
     const double bounce = 250 * speed_ / kUsualSpeed;
     for (int i = 0; i < kRate; ++i) {
         if (going_ == Going::kToPath) {
@@ -222,10 +249,11 @@ void SimulatedWalk::MoveGps() {
 }
 
 void SimulatedWalk::MoveCompass() {
-    constexpr double kMagneticNorth = 2.0;  // degrees east of true north, invented
-    const double direction = TrueDirection();
-    const double metal = 6 * std::sin((direction + 40) * kRadians);
-    compass_ = Turned(direction - kMagneticNorth + metal + 5 * noise_.Normal());
+    const double direction = TrueDirection() + person_.worn_at;
+    const double metal = person_.metal * std::sin((direction + person_.metal_at) * kRadians);
+    wander_now_ = Drift(wander_now_, 60, slow_);
+    compass_ = Turned(direction - person_.magnetic_north + metal +
+                      person_.compass_wanders * wander_now_ + 5 * noise_.Normal());
 }
 
 bool SimulatedGps::Read(team_tracker::Fix& fix) {

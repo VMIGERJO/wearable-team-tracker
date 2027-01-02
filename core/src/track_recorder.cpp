@@ -142,7 +142,7 @@ RecordStatus TrackRecorder::Add(const PointTime& time, const TrackPoint& point, 
     if (!recording_) {
         return RecordStatus::kNotStarted;
     }
-    if (part_.count > 0 && !BelongsToPart(time)) {
+    if (part_.count > 0 && !BelongsToPart(time, point)) {
         if (const RecordStatus status = StorePart(); status != RecordStatus::kOk) {
             return status;
         }
@@ -151,6 +151,7 @@ RecordStatus TrackRecorder::Add(const PointTime& time, const TrackPoint& point, 
         part_.walk = walk_;
         part_.time = time.seconds;
         part_.clock_was_set = time.clock_was_set;
+        part_.is_estimated = point.is_estimated;
     }
     part_.points[part_.count] = point;
     ++part_.count;
@@ -163,6 +164,7 @@ RecordStatus TrackRecorder::Add(const PointTime& time, const TrackPoint& point, 
         }
         return Add(time, point, steps, heading);
     }
+    part_.radius = std::max(part_.radius, point.radius);
     Gather(steps, heading);
     return part_.count == kPointsPerSlot ? StorePart() : RecordStatus::kOk;
 }
@@ -186,8 +188,9 @@ void TrackRecorder::NumberAfter(std::uint16_t walk) {
 }
 
 // The time of a point follows from its place, so there can be no gap, and the clock can't change.
-bool TrackRecorder::BelongsToPart(const PointTime& time) const {
-    return part_.count < kPointsPerSlot && time.clock_was_set == part_.clock_was_set &&
+// A slot says once for all of its points whether they are estimates.
+bool TrackRecorder::BelongsToPart(const PointTime& time, const TrackPoint& point) const {
+    return part_.count < kPointsPerSlot && point.is_estimated == part_.is_estimated && time.clock_was_set == part_.clock_was_set &&
            time.seconds == part_.time + part_.count * kSecondsPerPoint;
 }
 

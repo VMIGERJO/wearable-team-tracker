@@ -11,6 +11,7 @@
 #include "sha256_host.hpp"
 #include "simulated_flash.hpp"
 #include "simulated_walk.hpp"
+#include "team_tracker/magnetic_north.hpp"
 #include "team_tracker/parts.hpp"
 #include "team_tracker/tracker.hpp"
 #include "test_support.hpp"
@@ -166,7 +167,11 @@ TEST_F(Walk, TT14_RandomCutsDuringAWholeWalk) {
     EXPECT_EQ(flash.IllegalWrites(), 0U);
 }
 
-TEST_F(Walk, WithoutGpsThePointsHaveNoPosition) {
+// The boards without a compass or a motion sensor.
+TEST_F(Walk, WithoutGpsOrEstimateThePointsHaveNoPosition) {
+    if (kFunctions.continue_without_gps) {
+        GTEST_SKIP() << board::kName << " goes on with an estimate";
+    }
     ASSERT_NO_FATAL_FAILURE(PowerOn());
     ASSERT_NO_FATAL_FAILURE(Seconds(60));
     EXPECT_TRUE(tracker->Here().has_position);
@@ -176,26 +181,130 @@ TEST_F(Walk, WithoutGpsThePointsHaveNoPosition) {
     EXPECT_EQ(tracker->Satellites(), 0);
     Collector until_now;
     Read(until_now);
-    const TrackPart last = until_now.parts.back();
-    EXPECT_FALSE(last.points[0].has_position);
-    // Steps and headings go on, for the boards that have them.
-    EXPECT_EQ(last.steps > 10, board::kParts.motion_sensor);
-    EXPECT_EQ(last.has_heading, board::kParts.compass);
+    EXPECT_FALSE(until_now.parts.back().points[0].has_position);
     walk.BlockGps(false);
     ASSERT_NO_FATAL_FAILURE(Seconds(5));
     EXPECT_TRUE(tracker->Here().has_position);
 }
 
-TEST_F(Walk, AnImpossibleJumpIsNotStored) {
+TEST_F(Walk, TT10_WithoutGpsTheTrackGoesOnAsAnEstimate) {
+    if (!kFunctions.continue_without_gps) {
+        GTEST_SKIP() << board::kName << " has no compass or no motion sensor";
+    }
+    ASSERT_NO_FATAL_FAILURE(PowerOn());
+    ASSERT_NO_FATAL_FAILURE(Seconds(600));
+    EXPECT_FALSE(tracker->Here().is_estimated);
+    EXPECT_EQ(tracker->Here().radius, 0);
+    walk.BlockGps(true);
+    float radius = 0;
+    for (int second = 0; second < 600; ++second) {
+        ASSERT_NO_FATAL_FAILURE(Seconds(1));
+        ASSERT_TRUE(tracker->Here().has_position);
+        ASSERT_TRUE(tracker->Here().is_estimated);
+        ASSERT_GE(tracker->Here().radius, radius);
+        radius = tracker->Here().radius;
+        ASSERT_LE(Error(), radius);
+    }
+    EXPECT_EQ(tracker->Satellites(), 0);
+    walk.BlockGps(false);
+    ASSERT_NO_FATAL_FAILURE(Seconds(60));
+    EXPECT_FALSE(tracker->Here().is_estimated);
+    EXPECT_EQ(tracker->Here().radius, 0);
+
+    Collector stored;
+    Read(stored);
+    std::size_t estimates = 0;
+    for (const auto& [time, point] : stored.Points()) {
+        if (time < SimulatedClock::kStartOfWalk) {
+            continue;  // from before GPS set the clock
+        }
+        const std::uint32_t second = time - SimulatedClock::kStartOfWalk;
+        ASSERT_EQ(point.is_estimated, second > 600 && second <= 1200) << second;
+        ASSERT_TRUE(point.has_position);
+        estimates += point.is_estimated ? 1 : 0;
+    }
+    EXPECT_EQ(estimates, 300U);
+}
+
+TEST_F(Walk, TT10_AnImpossibleJumpIsReplacedByTheEstimate) {
     ASSERT_NO_FATAL_FAILURE(PowerOn());
     ASSERT_NO_FATAL_FAILURE(Seconds(60));
     walk.JumpGps(10);
     ASSERT_NO_FATAL_FAILURE(Seconds(10));
     EXPECT_EQ(tracker->RefusedPositions(), 10U);
-    EXPECT_FALSE(tracker->Here().has_position);
+    EXPECT_EQ(tracker->Here().has_position, kFunctions.continue_without_gps);
+    EXPECT_EQ(tracker->Here().is_estimated, kFunctions.continue_without_gps);
+    if (kFunctions.continue_without_gps) {
+        EXPECT_LT(Error(), 30);
+    }
     ASSERT_NO_FATAL_FAILURE(Seconds(2));
     EXPECT_TRUE(tracker->Here().has_position);
+    EXPECT_FALSE(tracker->Here().is_estimated);
     EXPECT_LT(Error(), 30);
+}
+
+class BrokenCompass : public Compass {
+public:
+    bool Read(std::uint16_t&) override { return false; }
+};
+
+// The steps alone say how far the walker can be, and nothing about where.
+TEST_F(Walk, TT10_WithABrokenCompassTheCircleIsAsLargeAsTheWalk) {
+    if (!kFunctions.continue_without_gps) {
+        GTEST_SKIP() << board::kName << " has no compass or no motion sensor";
+    }
+    BrokenCompass broken;
+    TrackerDevices devices{clock, flash};
+    devices.gps = &gps;
+    devices.motion = &motion;
+    devices.compass = &broken;
+    tracker.emplace(devices, HostSha256, 1);
+    ASSERT_EQ(tracker->Boot(), RecordStatus::kOk);
+    ASSERT_NO_FATAL_FAILURE(Seconds(300));
+    walk.BlockGps(true);
+    const double before = walk.Walked();
+    ASSERT_NO_FATAL_FAILURE(Seconds(300));
+    EXPECT_TRUE(tracker->Here().is_estimated);
+    EXPECT_GT(tracker->Here().radius, walk.Walked() - before);
+}
+
+TEST_F(Walk, TT10_AnEstimateIsNoPlaceToSave) {
+    ASSERT_NO_FATAL_FAILURE(PowerOn());
+    ASSERT_NO_FATAL_FAILURE(Seconds(60));
+    EXPECT_EQ(tracker->SavePoint(), RecordStatus::kOk);
+    walk.BlockGps(true);
+    ASSERT_NO_FATAL_FAILURE(Seconds(60));
+    EXPECT_EQ(tracker->SavePoint(), RecordStatus::kNotStarted);
+}
+
+// What it learned and where it was are gone. It must not go on from an old place.
+TEST_F(Walk, TT10_AfterARestartWithoutGpsThereIsNoPosition) {
+    ASSERT_NO_FATAL_FAILURE(PowerOn());
+    ASSERT_NO_FATAL_FAILURE(Seconds(300));
+    walk.BlockGps(true);
+    ASSERT_NO_FATAL_FAILURE(PowerOn());
+    ASSERT_NO_FATAL_FAILURE(Seconds(60));
+    EXPECT_FALSE(tracker->Here().has_position);
+}
+
+TEST_F(Walk, TT10_TheHeadingIsCorrectedForMagneticNorthAfterTheFirstPosition) {
+    if (!board::kParts.compass) {
+        GTEST_SKIP() << board::kName << " has no compass";
+    }
+    ASSERT_NO_FATAL_FAILURE(PowerOn());
+    ASSERT_NO_FATAL_FAILURE(Seconds(2));
+    ASSERT_FALSE(tracker->Here().has_position);
+    EXPECT_EQ(tracker->TrueHeading(), tracker->Heading());
+    const double turned = 100 * MagneticNorth(kMapCorner, SimulatedClock::kStartOfWalk);
+    ASSERT_GT(turned, 200);
+    for (int second = 0; second < 1800; ++second) {
+        ASSERT_NO_FATAL_FAILURE(Seconds(1));
+        if (tracker->Here().has_position) {
+            // Also right when it passes north.
+            ASSERT_NEAR((tracker->TrueHeading() + 36000 - tracker->Heading()) % 36000, turned, 2);
+            ASSERT_LT(tracker->TrueHeading(), 36000);
+        }
+    }
 }
 
 TEST_F(Walk, StepsAndHeadingFollowTheWalker) {

@@ -63,7 +63,7 @@ public:
     device_kit::HashLog& Log() { return log_; }
 
 private:
-    bool BelongsToPart(const PointTime& time) const;
+    bool BelongsToPart(const PointTime& time, const TrackPoint& point) const;
     void Gather(std::uint32_t steps, const std::uint16_t* heading);
     RecordStatus StorePart();
     RecordStatus Store(device_kit::SlotBytes slot);

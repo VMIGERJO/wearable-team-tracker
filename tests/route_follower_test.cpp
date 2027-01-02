@@ -45,6 +45,25 @@ TEST_F(FollowSquare, TT08_StartsAtTheStartOfALoop) {
     EXPECT_NEAR(follower.MetresToNextCue(), 1001, 3);
 }
 
+// 35 m, the 3 m of the route itself, and the circle.
+TEST_F(FollowSquare, TT10_AnEstimateWarnsOnlyOutsideItsCircle) {
+    for (int i = 0; i < 5; ++i) {
+        follower.Update({-90, 500}, nullptr, 60);
+    }
+    EXPECT_FALSE(follower.IsOff());
+    EXPECT_NEAR(follower.Aim().east, 0, 1);
+    for (int i = 0; i < 5; ++i) {
+        follower.Update({-105, 500}, nullptr, 60);
+    }
+    EXPECT_TRUE(follower.IsOff());
+    follower.Update({-80, 500}, nullptr, 60);
+    EXPECT_FALSE(follower.IsOff());
+    for (int i = 0; i < 5; ++i) {
+        follower.Update({-80, 500}, nullptr);  // GPS is back
+    }
+    EXPECT_TRUE(follower.IsOff());
+}
+
 TEST_F(FollowSquare, TT08_CountsDownToTheNextTurn) {
     At(0, 500);
     EXPECT_NEAR(follower.MetresToNextCue(), 501, 3);

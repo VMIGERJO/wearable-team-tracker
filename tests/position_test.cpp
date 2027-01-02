@@ -15,3 +15,13 @@ TEST(Position, DistanceNorthAndEast) {
 TEST(Position, DistanceOverTheWholeRangeDoesNotOverflow) {
     EXPECT_GT(DistanceMetres({-900000000, -1800000000}, {900000000, 1800000000}), 1e7F);
 }
+
+TEST(Position, TT10_MovedGoesToWhereTheOffsetPoints) {
+    for (const Position from : {Position{515000000, 30000000}, Position{-339000000, -1799000000}}) {
+        for (const Spot offset : {Spot{0, 0}, Spot{1500, -700}, Spot{-3, 2500}}) {
+            const Spot back = OffsetMetres(from, Moved(from, offset));
+            EXPECT_NEAR(back.east, offset.east, 0.02);
+            EXPECT_NEAR(back.north, offset.north, 0.02);
+        }
+    }
+}

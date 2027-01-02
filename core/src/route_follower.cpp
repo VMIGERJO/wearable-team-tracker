@@ -26,9 +26,10 @@ void RouteFollower::Start(const Route& route) {
 // starts, does not jump ahead. The rest is searched as well when the wearer is away from the line,
 // for someone who cut a corner, and after walking against its direction for a while. A route out and
 // back passes every place twice, and then this was the wrong one of the two.
-void RouteFollower::Update(const Spot& here, const float* course) {
+void RouteFollower::Update(const Spot& here, const float* course, float radius) {
     const Line& line = route_->line;
-    const float limit = kOffRoute + route_->margin;
+    const float margin = route_->margin + radius;
+    const float limit = kOffRoute + margin;
     Line::Near near =
         line.Nearest(here, std::max(done_ - kBehind, turned_at_), done_ + kAhead, course);
     against_in_a_row_ = near.against ? against_in_a_row_ + 1 : 0;
@@ -47,7 +48,7 @@ void RouteFollower::Update(const Spot& here, const float* course) {
     }
     off_ = near.distance;
     closest_ = near.place;
-    if (off_ > (IsOff() ? kBackOn + route_->margin : limit)) {
+    if (off_ > (IsOff() ? kBackOn + margin : limit)) {
         off_in_a_row_ = std::min(off_in_a_row_ + 1, kPositionsOff);
         return;
     }

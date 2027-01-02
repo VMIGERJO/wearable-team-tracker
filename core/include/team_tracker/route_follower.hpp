@@ -18,7 +18,9 @@ public:
     // Begins at the start of the route, which must stay where it is.
     void Start(const Route& route);
     // `course` is the direction of walking in degrees from north, or null when that is unknown.
-    void Update(const Spot& here, const float* course);
+    // `radius` is that of the circle around an estimated position. So much further from the route
+    // is no wrong turn yet, because the wearer may still be on it (TT-10).
+    void Update(const Spot& here, const float* course, float radius = 0.0F);
 
     bool IsOff() const { return off_in_a_row_ >= kPositionsOff; }
     bool IsFinished() const { return finished_; }

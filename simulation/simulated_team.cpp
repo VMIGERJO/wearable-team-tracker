@@ -1,5 +1,7 @@
 #include "simulated_team.hpp"
 
+#include "team_tracker/magnetic_north.hpp"
+
 using namespace team_tracker;
 
 std::vector<std::uint8_t> SetupMessage(std::uint8_t own, const device_kit::RadioKey& key,
@@ -44,7 +46,8 @@ SimulatedMember::SimulatedMember(SimulatedNet& net, std::size_t number, std::uin
       parts_(parts),
       sha256_(sha256),
       cipher_(cipher),
-      device_id_(0x7A000001 + number) {}
+      device_id_(0x7A000001 + number),
+      magnetic_north_(MagneticNorth(kMapCorner, SimulatedClock::kStartOfWalk)) {}
 
 bool SimulatedMember::SwitchOn() {
     team_.reset();
@@ -55,6 +58,7 @@ bool SimulatedMember::SwitchOn() {
     walk.Samples().clear();
     jumps_ = {};
     steps_ = {};
+    reckoning_ = {};
     power_on_ = net_.Now();
     TeamDevices devices{crystal_, radio, keys, memory, setup};
     devices.pulse = parts_.gps ? &pulse_ : nullptr;
@@ -72,20 +76,32 @@ void SimulatedMember::Second() {
     TrackPoint here;
     if (!parts_.gps) {
         // A board without GPS stays where it is, and was told where that is.
-        here = {true, ToPosition(walk.TruePlace())};
+        here.has_position = true;
+        here.position = ToPosition(walk.TruePlace());
     } else if (walk.HasFix()) {
         const Position position = ToPosition(walk.GpsPlace());
         if (jumps_.Accept(position, static_cast<std::uint32_t>(crystal_.NowMicros() /
                                                                SimulatedTeam::kSecond))) {
-            here = {true, position};
+            here.has_position = true;
+            here.position = position;
         }
     }
+    const std::uint32_t steps_before = steps_.Steps();
     if (parts_.motion_sensor) {
         for (const Acceleration& sample : walk.Samples()) {
             steps_.Add(&sample, 1);
         }
     }
     walk.Samples().clear();
+    if (FunctionsOf(parts_).continue_without_gps) {
+        const float direction = static_cast<float>(walk.CompassDirection()) + magnetic_north_;
+        reckoning_.Walk(steps_.Steps() - steps_before, steps_.Cadence(), &direction);
+        reckoning_.Gps(here.has_position ? &here.position : nullptr);
+        if (!here.has_position && reckoning_.Get(here.position, here.radius)) {
+            here.has_position = true;
+            here.is_estimated = true;
+        }
+    }
     team_->Here(here, steps_.Steps());
 }
 

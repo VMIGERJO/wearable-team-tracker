@@ -85,6 +85,7 @@ TEST_F(Losses, TT06_TheDeviceCountsWhatItMissed) {
 
 // The repaired positions are where the teammate really was, at that moment.
 TEST_F(Losses, TT06_RepairedPositionsAreRight) {
+    others_parts = kNoCompass;
     Create(2);
     std::map<std::uint64_t, Place> places;
     team->on_tick = [&] {

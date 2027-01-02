@@ -35,11 +35,13 @@ add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wsh
 add_library(team_tracker_core STATIC
   core/src/course.cpp
   core/src/crc32.cpp
+  core/src/dead_reckoning.cpp
   core/src/exchange.cpp
   core/src/frame.cpp
   core/src/guide.cpp
   core/src/jump_check.cpp
   core/src/line.cpp
+  core/src/magnetic_north.cpp
   core/src/position.cpp
   core/src/radio_choice.cpp
   core/src/route.cpp
@@ -66,9 +68,12 @@ target_compile_options(team_tracker_core PRIVATE -fno-exceptions)
 add_library(team_tracker_simulation STATIC
   simulation/simulated_net.cpp
   simulation/simulated_team.cpp
-  simulation/simulated_walk.cpp)
+  simulation/simulated_walk.cpp
+  simulation/walks_without_gps.cpp)
 target_include_directories(team_tracker_simulation PUBLIC simulation)
-target_link_libraries(team_tracker_simulation PUBLIC team_tracker_core device_kit_testing)
+find_package(Threads REQUIRED)
+target_link_libraries(team_tracker_simulation PUBLIC
+  team_tracker_core device_kit_testing Threads::Threads)
 
 # The same tests for every board. A new folder in boards/ is found by itself (TT-15).
 enable_testing()
@@ -78,12 +83,14 @@ foreach(BOARD_FILE ${BOARDS})
   get_filename_component(BOARD ${BOARD_FILE} DIRECTORY)
   add_executable(tests_${BOARD}
     tests/course_test.cpp
+    tests/dead_reckoning_test.cpp
     tests/exchange_test.cpp
     tests/frame_test.cpp
     tests/guide_test.cpp
     tests/guided_walk_test.cpp
     tests/jump_check_test.cpp
     tests/line_test.cpp
+    tests/magnetic_north_test.cpp
     tests/no_chip_calls_test.cpp
     tests/parts_test.cpp
     tests/position_test.cpp
@@ -106,6 +113,7 @@ foreach(BOARD_FILE ${BOARDS})
     tests/track_recorder_test.cpp
     tests/track_test.cpp
     tests/walk_test.cpp
+    tests/walks_without_gps_test.cpp
     tests/way_back_test.cpp)
   target_include_directories(tests_${BOARD} PRIVATE boards/${BOARD} tests)
   target_compile_definitions(tests_${BOARD} PRIVATE
@@ -123,4 +131,9 @@ target_link_libraries(usb_device PRIVATE team_tracker_simulation device_kit_test
 # keep one (TT-05, TT-06).
 add_executable(compare_settings simulation/compare_settings.cpp)
 target_link_libraries(compare_settings PRIVATE
+  team_tracker_simulation device_kit_testing device_kit_psa)
+
+# Prints the table in docs/test-report-m6.md: walkers who lose GPS (TT-10, TT-11).
+add_executable(lose_gps simulation/lose_gps.cpp)
+target_link_libraries(lose_gps PRIVATE
   team_tracker_simulation device_kit_testing device_kit_psa)

@@ -109,6 +109,35 @@ TEST(TrackRecorder, TT14_AFarPointStartsANewSlot) {
     EXPECT_EQ(stored.parts[1].steps, 2);
 }
 
+TEST(TrackRecorder, TT10_EstimatesAndGpsNeverShareASlot) {
+    SimulatedFlash flash(4 * kSectorSize, 1);
+    TrackRecorder recorder(flash, HostSha256, 1);
+    ASSERT_EQ(recorder.Mount(), RecordStatus::kOk);
+    ASSERT_EQ(recorder.Start({kStart, true}), RecordStatus::kOk);
+    const Position place{515000000, 30000000};
+    const std::array<TrackPoint, 7> points{{{true, place, false, 0},
+                                            {true, place, false, 0},
+                                            {true, place, true, 21},
+                                            {true, place, true, 52},
+                                            {true, place, true, 48},
+                                            {true, place, false, 0},
+                                            {true, place, false, 0}}};
+    for (std::uint32_t i = 0; i < points.size(); ++i) {
+        ASSERT_EQ(recorder.Add({kStart + 2 * i, true}, points[i], 2, nullptr), RecordStatus::kOk);
+    }
+    ASSERT_EQ(recorder.Stop({kStart + 14, true}), RecordStatus::kOk);
+    Collector stored;
+    Read(flash, stored);
+    ASSERT_EQ(stored.parts.size(), 3U);
+    EXPECT_EQ(stored.parts[1].radius, 55);
+    const auto back = stored.Points();
+    ASSERT_EQ(back.size(), points.size());
+    for (std::uint32_t i = 0; i < points.size(); ++i) {
+        EXPECT_EQ(back[i].time, kStart + 2 * i);
+        EXPECT_EQ(back[i].point.is_estimated, points[i].is_estimated) << i;
+    }
+}
+
 TEST(TrackRecorder, HeadingsAroundNorthAverageToNorth) {
     SimulatedFlash flash(kSectorSize, 1);
     TrackRecorder recorder(flash, HostSha256, 1);

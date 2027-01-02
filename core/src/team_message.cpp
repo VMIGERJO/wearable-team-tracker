@@ -34,6 +34,7 @@ constexpr std::size_t kPlan = 16;      // setting in 2 bits, misses in 1 bit, ro
 constexpr std::size_t kEarlier = 17;   // north and east in 12 bits each, and the time in 8
 constexpr std::size_t kEarlierSize = 4;
 constexpr std::uint16_t kNoPosition = 0xFFFF;
+constexpr std::uint16_t kEstimated = 0x8000;  // the other bits are then the radius
 constexpr std::size_t kPieceHead = kPiecePlainSize - kPieceBytes;
 constexpr std::int32_t kMostLatitude = 900'000'000;
 constexpr std::int32_t kMostLongitude = 1'800'000'000;
@@ -42,12 +43,13 @@ std::uint16_t Packed(unsigned high, unsigned id) {
     return static_cast<std::uint16_t>(high << 12U | (id & kMostSosId));
 }
 
-// Steps of 1e-5 of a degree, which is at most 1.1 m, and of two seconds.
+// Steps of 1e-5 of a degree, which is at most 1.1 m, and of four seconds.
 constexpr std::int64_t kShortStep = 100;
 constexpr std::int64_t kMostShort = 2047;
 constexpr std::uint32_t kNotKnown = 0x800;  // north, which is otherwise at least -2047
-constexpr std::uint16_t kTimeStep = 2;
-constexpr std::uint16_t kMostOlder = 255 * kTimeStep;
+constexpr std::uint16_t kTimeStep = 4;
+constexpr std::uint16_t kMostOlder = 127 * kTimeStep;
+constexpr std::uint32_t kEarlierEstimated = 1U << 31U;
 
 std::int64_t ShortOf(std::int32_t from, std::int32_t to) {
     const std::int64_t difference = std::int64_t{to} - from;
@@ -67,7 +69,8 @@ std::uint32_t Packed(const TeamMessage& message, const EarlierPosition& earlier)
     }
     return (static_cast<std::uint32_t>(north) & 0xFFFU) |
            (static_cast<std::uint32_t>(east) & 0xFFFU) << 12U |
-           static_cast<std::uint32_t>(earlier.older / kTimeStep) << 24U;
+           static_cast<std::uint32_t>((earlier.older + kTimeStep / 2) / kTimeStep) << 24U |
+           (earlier.is_estimated ? kEarlierEstimated : 0U);
 }
 
 std::int32_t Signed12(std::uint32_t value) {
@@ -82,7 +85,8 @@ EarlierPosition Unpacked(const Position& position, std::uint32_t packed) {
         constexpr auto kStep = static_cast<std::int32_t>(kShortStep);
         earlier.position = {position.latitude + Signed12(packed) * kStep,
                             position.longitude + Signed12(packed >> 12U) * kStep};
-        earlier.older = static_cast<std::uint16_t>((packed >> 24U) * kTimeStep);
+        earlier.older = static_cast<std::uint16_t>((packed >> 24U & 0x7FU) * kTimeStep);
+        earlier.is_estimated = (packed & kEarlierEstimated) != 0;
     }
     return earlier;
 }
@@ -102,7 +106,11 @@ TeamPlain Encode(const TeamMessage& message) {
     if (message.has_position) {
         PutNumber(bytes, kLatitude, static_cast<std::uint32_t>(message.position.latitude));
         PutNumber(bytes, kLongitude, static_cast<std::uint32_t>(message.position.longitude));
-        PutNumber(bytes, kAge, std::min(message.age, TeamMessage::kMostAge));
+        PutNumber(bytes, kAge,
+                  message.is_estimated
+                      ? static_cast<std::uint16_t>(
+                            kEstimated | std::min(message.radius, TeamMessage::kMostRadius))
+                      : std::min(message.age, TeamMessage::kMostAge));
     }
     PutNumber(bytes, kSos,
               Packed(static_cast<unsigned>(message.sos) << 2U | static_cast<unsigned>(message.time),
@@ -123,7 +131,8 @@ bool Decode(const TeamPlain& bytes, TeamMessage& message) {
     const auto age = GetNumber<std::uint16_t>(bytes, kAge);
     if (age != kNoPosition) {
         message.has_position = true;
-        message.age = age;
+        message.is_estimated = (age & kEstimated) != 0;
+        (message.is_estimated ? message.radius : message.age) = age & 0x7FFFU;
         message.position = {static_cast<std::int32_t>(GetNumber<std::uint32_t>(bytes, kLatitude)),
                             static_cast<std::int32_t>(GetNumber<std::uint32_t>(bytes, kLongitude))};
     }

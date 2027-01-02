@@ -43,6 +43,9 @@ struct TeamRow {
     bool has_position = false;
     Position position;
     std::uint32_t age = 0;  // of the position, in seconds
+    // Whether it was an estimate, and the radius of its circle in metres then (TT-10).
+    bool is_estimated = false;
+    std::uint16_t radius = 0;
     // Only when this device has a position too.
     bool has_distance = false;
     float distance = 0.0F;   // metres
@@ -59,6 +62,7 @@ struct TrailPoint {
     Position position;
     std::uint64_t at = 0;  // microseconds on the clock of this device
     bool is_repaired = false;
+    bool is_estimated = false;
 };
 
 // Shares the position with the team, keeps those of the others, and calls for help (TT-01 to
@@ -156,6 +160,8 @@ private:
         Position position;
         std::uint64_t position_at = 0;
         std::uint16_t age_then = 0;
+        bool is_estimated = false;
+        std::uint16_t radius = 0;
         SosState sos = SosState::kNone;
         std::uint16_t sos_id = 0;
         bool is_owed = false;  // a confirmation that their call arrived
@@ -174,6 +180,7 @@ private:
         bool is_known = false;
         Position position;
         std::uint64_t at = 0;
+        bool is_estimated = false;
     };
 
     bool KeyId(std::uint32_t& id) const;
@@ -190,8 +197,7 @@ private:
     void Tune(std::uint64_t now);
     void Receive(std::uint64_t now);
     void TakePiece(const device_kit::Message& sealed, std::uint64_t now);
-    static void AddToTrail(Teammate& mate, const Position& position, std::uint64_t at,
-                           bool is_repaired);
+    static void AddToTrail(Teammate& mate, const TrailPoint& point);
     void CountPositions(Teammate& mate, const TeamMessage& message, std::uint64_t now);
     void Take(std::uint8_t sender, const TeamMessage& message, std::uint64_t now);
     bool HasMoved() const;
@@ -230,9 +236,11 @@ private:
     std::uint64_t others_pieces_at_ = 0;  // or when sharing began
 
     bool has_position_ = false;  // once
-    bool has_fix_ = false;       // now
+    bool has_position_now_ = false;
     Position position_;
     std::uint64_t position_at_ = 0;
+    bool is_estimated_ = false;
+    std::uint16_t radius_ = 0;
     std::uint32_t steps_ = 0;
 
     SosState sos_ = SosState::kNone;

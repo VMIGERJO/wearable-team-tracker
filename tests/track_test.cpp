@@ -125,10 +125,36 @@ TEST(Track, TT14_ExactBytes) {
     EXPECT_EQ(slot[31], 2);
 }
 
+// Software from before this kind skips the slot, and shows a gap and not a wrong track.
+TEST(Track, TT10_EstimatesAreAKindOfTheirOwn) {
+    TrackPart part = Example();
+    part.is_estimated = true;
+    part.has_heading = true;
+    part.heading = 9000;
+    for (const auto& [radius, stored] : {std::pair{0.0F, 0.0F}, {15.1F, 20.0F}, {1275.0F, 1275.0F},
+                                         {9000.0F, 1275.0F}}) {
+        part.radius = radius;
+        device_kit::SlotBytes slot;
+        ASSERT_TRUE(Encode(part, slot));
+        EXPECT_EQ(slot[1], 0x15);
+        EXPECT_EQ(KindOf(slot), SlotKind::kPart);
+        const TrackPart back = DecodePart(slot);
+        EXPECT_TRUE(back.is_estimated);
+        EXPECT_FALSE(back.has_heading);
+        EXPECT_EQ(back.steps, part.steps);
+        for (std::size_t i = 0; i < part.count; ++i) {
+            EXPECT_TRUE(back.points[i].is_estimated);
+            EXPECT_EQ(back.points[i].radius, stored);
+            EXPECT_NEAR(back.points[i].position.latitude, part.points[i].position.latitude,
+                        kRounding);
+        }
+    }
+}
+
 TEST(Track, SkipsWhatItDoesNotKnow) {
     device_kit::SlotBytes slot;
     ASSERT_TRUE(Encode(Example(), slot));
-    for (const auto& [place, value] : {std::pair{0, 0x7B}, {1, 0x23}, {1, 0x15}, {3, 0}, {3, 6}}) {
+    for (const auto& [place, value] : {std::pair{0, 0x7B}, {1, 0x23}, {1, 0x16}, {3, 0}, {3, 6}}) {
         auto changed = slot;
         changed[static_cast<std::size_t>(place)] = static_cast<std::uint8_t>(value);
         EXPECT_FALSE(IsKnownSlot(changed)) << place;

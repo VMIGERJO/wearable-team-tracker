@@ -1,5 +1,8 @@
 #include "team_tracker/track.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include "device_kit/byte_order.hpp"
 
 namespace team_tracker {
@@ -11,7 +14,7 @@ using device_kit::SlotBytes;
 
 constexpr std::uint8_t kMarker = 0x7A;
 constexpr std::uint8_t kVersion = 1;
-enum Kind : std::uint8_t { kStart = 1, kEnd = 2, kPoints = 3, kSavedPoint = 4 };
+enum Kind : std::uint8_t { kStart = 1, kEnd = 2, kPoints = 3, kSavedPoint = 4, kEstimates = 5 };
 
 constexpr std::uint8_t kClockWasSet = 1U << 5U;  // the bits below it say which points have a position
 constexpr std::uint8_t kHasHeading = 1U << 6U;
@@ -22,12 +25,14 @@ constexpr std::int32_t kStep = 10;
 constexpr std::int32_t kMost = 2047;
 constexpr std::uint32_t kSignBit = 0x800;
 constexpr std::int32_t kTwelveBits = 0x1000;
+constexpr float kRadiusStep = 5.0F;  // metres
 
 constexpr std::size_t kLatitude = 8;
 constexpr std::size_t kLongitude = 12;
 constexpr std::size_t kDifferences = 16;
 constexpr std::size_t kSteps = 28;
 constexpr std::size_t kHeading = 29;
+constexpr std::size_t kRadius = 29;  // of estimates, which are stored without a heading
 constexpr std::size_t kWalk = 30;
 
 std::int32_t Rounded(std::int32_t value) {
@@ -78,7 +83,7 @@ SlotBytes Encode(const SavedPoint& saved) {
 }
 
 bool Encode(const TrackPart& part, SlotBytes& slot) {
-    slot = Begin(kPoints, part.time, part.walk);
+    slot = Begin(part.is_estimated ? kEstimates : kPoints, part.time, part.walk);
     std::uint8_t flags = 0;
     Position first;
     for (std::size_t i = 0; i < part.count; ++i) {
@@ -107,7 +112,11 @@ bool Encode(const TrackPart& part, SlotBytes& slot) {
     if (part.clock_was_set) {
         flags |= kClockWasSet;
     }
-    if (part.has_heading) {
+    if (part.is_estimated) {
+        // Rounded up, because too small a circle would promise too much.
+        slot[kRadius] = static_cast<std::uint8_t>(
+            std::min(std::ceil(part.radius / kRadiusStep), 255.0F));
+    } else if (part.has_heading) {
         flags |= kHasHeading;
         // 256 steps for a full circle.
         slot[kHeading] = static_cast<std::uint8_t>((part.heading * 256U + 18000U) / 36000U);
@@ -127,6 +136,7 @@ SlotKind KindOf(const SlotBytes& slot) {
         case kEnd:
             return SlotKind::kMark;
         case kPoints:
+        case kEstimates:
             return slot[3] >= 1 && slot[3] <= kPointsPerSlot ? SlotKind::kPart : SlotKind::kUnknown;
         case kSavedPoint:
             return slot[3] >= 1 ? SlotKind::kSaved : SlotKind::kUnknown;
@@ -165,6 +175,8 @@ TrackPart DecodePart(const SlotBytes& slot) {
     part.time = GetNumber<std::uint32_t>(slot, 4);
     part.clock_was_set = (slot[2] & kClockWasSet) != 0;
     part.count = slot[3];
+    part.is_estimated = (slot[1] & 0xFU) == kEstimates;
+    part.radius = part.is_estimated ? static_cast<float>(slot[kRadius]) * kRadiusStep : 0.0F;
     const auto latitude = static_cast<std::int32_t>(GetNumber<std::uint32_t>(slot, kLatitude));
     const auto longitude = static_cast<std::int32_t>(GetNumber<std::uint32_t>(slot, kLongitude));
     for (std::size_t i = 0; i < part.count; ++i) {
@@ -178,12 +190,16 @@ TrackPart DecodePart(const SlotBytes& slot) {
             }
         }
         part.points[i].has_position = true;
+        part.points[i].is_estimated = part.is_estimated;
+        part.points[i].radius = part.radius;
         part.points[i].position = {(latitude + Signed(both & 0xFFFU)) * kStep,
                                    (longitude + Signed(both >> 12U)) * kStep};
     }
     part.steps = slot[kSteps];
     part.has_heading = (slot[2] & kHasHeading) != 0;
-    part.heading = static_cast<std::uint16_t>(slot[kHeading] * 36000U / 256U);
+    if (part.has_heading) {
+        part.heading = static_cast<std::uint16_t>(slot[kHeading] * 36000U / 256U);
+    }
     return part;
 }
 

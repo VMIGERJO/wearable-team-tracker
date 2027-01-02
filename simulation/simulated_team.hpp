@@ -9,6 +9,7 @@
 #include "simulated_flash.hpp"
 #include "simulated_net.hpp"
 #include "simulated_walk.hpp"
+#include "team_tracker/dead_reckoning.hpp"
 #include "team_tracker/jump_check.hpp"
 #include "team_tracker/parts.hpp"
 #include "team_tracker/step_counter.hpp"
@@ -87,6 +88,8 @@ private:
     std::unique_ptr<team_tracker::Team> team_;
     team_tracker::JumpCheck jumps_;
     team_tracker::StepCounter steps_;
+    team_tracker::DeadReckoning reckoning_;
+    float magnetic_north_;
 };
 
 // Several of them on the same path, with one key.
