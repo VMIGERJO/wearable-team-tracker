@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compiles the C++ code to WebAssembly. Uses em++ from the PATH, or else installs the pinned
-# version in demo/.emsdk (about 1.5 GB). GitHub and Cloudflare run this; a Mac does not need to.
+# version in demo/.emsdk (about 1.5 GB). GitHub runs this; a Mac does not need to.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=7.0.5
