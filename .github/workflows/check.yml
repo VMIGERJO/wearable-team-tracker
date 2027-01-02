@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push stops the run of an older one, so that an old version never goes online last.
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   host-tests:
@@ -39,3 +43,35 @@ jobs:
           path: demo/src/wasm
           retention-days: 7
       - run: bun run check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: demo/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Publishes the site that the job above checked. If a test fails, the old version stays online.
+  # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID.
+  publish:
+    needs: [host-tests, demo]
+    if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.8
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: demo/dist
+      - run: bunx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
