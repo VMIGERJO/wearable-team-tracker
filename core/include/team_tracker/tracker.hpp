@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "team_tracker/activity.hpp"
 #include "team_tracker/dead_reckoning.hpp"
 #include "team_tracker/devices.hpp"
 #include "team_tracker/jump_check.hpp"
@@ -59,6 +60,9 @@ public:
     std::uint32_t Steps() const { return steps_.Steps(); }
     // In metres, for someone who walks as fast as the wearer last did. Learned while GPS works.
     float StepLength() const { return reckoning_.StepLength(steps_.Cadence()); }
+    // Recognised by the small AI model. Unknown without a motion sensor, and until the wearer has
+    // walked a little (TT-12).
+    team_tracker::Activity Activity() const { return activity_.Get(); }
     std::uint32_t RefusedPositions() const { return jumps_.Refused(); }
     TrackRecorder& Recorder() { return recorder_; }
 
@@ -75,6 +79,7 @@ private:
     TrackerDevices devices_;
     TrackRecorder recorder_;
     StepCounter steps_;
+    ActivityMonitor activity_;
     JumpCheck jumps_;
     DeadReckoning reckoning_;
     std::uint32_t steps_reckoned_ = 0;

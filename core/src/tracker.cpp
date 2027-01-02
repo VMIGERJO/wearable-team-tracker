@@ -122,7 +122,9 @@ void Tracker::ReadSteps() {
     // More than one round when the processor was busy.
     do {
         count = devices_.motion->Read(samples.data(), samples.size());
+        const std::uint32_t before = steps_.Steps();
         steps_.Add(samples.data(), count);
+        activity_.Add(samples.data(), count, steps_.Steps() > before);
     } while (count == samples.size());
 }
 

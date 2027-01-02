@@ -10,6 +10,11 @@ constexpr double kRadians = kPi / 180;
 constexpr double kMetresPerDegree = 40075000.0 / 360;
 constexpr double kStepsPerDegree = 1e7;
 
+constexpr double kSlowestRun = 2.2;  // metres per second
+// The share of a running step that a foot is on the ground. Between two steps the runner floats.
+constexpr double kOnTheGround = 0.6;
+constexpr double kRunningSway = 700;  // thousandths of g
+
 // The invented path goes past these places, and then back to the first.
 constexpr std::array<Place, 17> kCorners{{{120, 110},
                                           {260, 90},
@@ -41,6 +46,13 @@ double Between(const Place& a, const Place& b) {
 double Curve(double a, double b, double c, double d, double t) {
     return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t +
                   (3 * b - a - 3 * c + d) * t * t * t);
+}
+
+// Thousandths of g along the body of a runner, for this part of a step. Pushing off has to make up
+// for floating, because the average stays 1 g.
+double RunningUp(double part) {
+    return part < kOnTheGround ? 1000 * kPi / (2 * kOnTheGround) * std::sin(kPi * part / kOnTheGround)
+                               : 0;
 }
 
 double Turned(double degrees) {
@@ -193,9 +205,10 @@ void SimulatedWalk::Walk() {
     length_now_ = Drift(length_now_, 120, slow_);
     pace_now_ = Drift(pace_now_, 300, slow_);
     const double pace = usual_speed_ * (1 + person_.pace_varies * pace_now_);
-    speed_ = standing_ ? 0 : pace * (1 + 0.06 * noise_.Normal());
+    speed_ = standing_ || lying_ ? 0 : pace * (1 + 0.06 * noise_.Normal());
     const double step_length = person_.step_length * std::sqrt(pace / kUsualSpeed) *
                                (1 + person_.length_varies * length_now_);
+    const bool runs = speed_ > kSlowestRun;
     const double bounce = 250 * speed_ / kUsualSpeed;
     for (int i = 0; i < kRate; ++i) {
         if (going_ == Going::kToPath) {
@@ -204,22 +217,34 @@ void SimulatedWalk::Walk() {
         Move(speed_ / kRate);
         steps_ += speed_ / step_length / kRate;
         const double phase = 2 * kPi * steps_;
-        const double up =
-            1000 + bounce * (std::sin(phase) + 0.3 * std::sin(2 * phase + 0.8));
-        const double sideways = 0.3 * bounce * std::sin(phase / 2);
-        // The device hangs at an angle.
-        const auto sample = [this](double value) {
-            return static_cast<std::int16_t>(std::lround(value + 25 * noise_.Normal()));
-        };
-        team_tracker::Acceleration a;
-        a.x = sample(0.20 * up + 0.98 * sideways);
-        a.y = sample(0.55 * up - 0.11 * sideways);
-        a.z = sample(0.81 * up - 0.16 * sideways);
-        samples_.push_back(a);
+        const double up = runs ? RunningUp(steps_ - std::floor(steps_))
+                               : 1000 + bounce * (std::sin(phase) +
+                                                  0.3 * std::sin(2 * phase + 0.8));
+        const double sway = runs ? kRunningSway : 0.3 * bounce;
+        Measure(up, sway * std::sin(phase / 2));
     }
     while (samples_.size() > kKept) {
         samples_.pop_front();
     }
+}
+
+// One sample of the motion sensor, for a device that hangs at an angle.
+void SimulatedWalk::Measure(double up, double sideways) {
+    const auto sample = [this](double value) {
+        return static_cast<std::int16_t>(std::lround(value + 25 * noise_.Normal()));
+    };
+    team_tracker::Acceleration a;
+    if (lying_) {
+        // On the back, gravity comes from the front of the wearer.
+        a.x = sample(0.00 * up);
+        a.y = sample(0.83 * up);
+        a.z = sample(-0.56 * up);
+    } else {
+        a.x = sample(0.20 * up + 0.98 * sideways);
+        a.y = sample(0.55 * up - 0.11 * sideways);
+        a.z = sample(0.81 * up - 0.16 * sideways);
+    }
+    samples_.push_back(a);
 }
 
 // The error of GPS is mostly a slow drift. Leaves and trunks make it larger.

@@ -33,6 +33,8 @@ FetchContent_MakeAvailable(device_kit)
 add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wold-style-cast -Werror)
 
 add_library(team_tracker_core STATIC
+  core/src/activity.cpp
+  core/src/activity_model.cpp
   core/src/course.cpp
   core/src/crc32.cpp
   core/src/dead_reckoning.cpp
@@ -66,6 +68,7 @@ target_link_libraries(team_tracker_core PUBLIC device_kit)
 target_compile_options(team_tracker_core PRIVATE -fno-exceptions)
 
 add_library(team_tracker_simulation STATIC
+  simulation/recording.cpp
   simulation/simulated_net.cpp
   simulation/simulated_team.cpp
   simulation/simulated_walk.cpp
@@ -82,6 +85,7 @@ file(GLOB BOARDS CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/boards b
 foreach(BOARD_FILE ${BOARDS})
   get_filename_component(BOARD ${BOARD_FILE} DIRECTORY)
   add_executable(tests_${BOARD}
+    tests/activity_test.cpp
     tests/course_test.cpp
     tests/dead_reckoning_test.cpp
     tests/exchange_test.cpp
@@ -137,3 +141,7 @@ target_link_libraries(compare_settings PRIVATE
 add_executable(lose_gps simulation/lose_gps.cpp)
 target_link_libraries(lose_gps PRIVATE
   team_tracker_simulation device_kit_testing device_kit_psa)
+
+# Writes what the activity model sees in a recording, to train it (TT-12).
+add_executable(activity_windows simulation/activity_windows.cpp)
+target_link_libraries(activity_windows PRIVATE team_tracker_simulation)

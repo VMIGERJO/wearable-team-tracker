@@ -75,11 +75,14 @@ struct Person {
 class SimulatedWalk {
 public:
     static constexpr double kUsualSpeed = 1.3;  // metres per second
+    static constexpr double kRunningSpeed = 2.8;
 
     explicit SimulatedWalk(std::uint32_t seed, const Person& person = {});
 
     void AdvanceSecond();
     void SetStanding(bool standing) { standing_ = standing; }
+    // On the back, without moving. Getting up takes no time.
+    void SetLying(bool lying) { lying_ = lying; }
     void SetSpeed(double metres_per_second) { usual_speed_ = metres_per_second; }
     // Puts the walker at another part of the path, before the walk begins.
     void StartAt(double distance) { distance_ = distance; }
@@ -124,6 +127,7 @@ private:
     void Walk();
     void Move(double metres);
     void TurnToPath();
+    void Measure(double up, double sideways);
     void MoveGps();
     void MoveCompass();
 
@@ -138,6 +142,7 @@ private:
     std::uint32_t seconds_ = 0;
     double usual_speed_ = kUsualSpeed;
     bool standing_ = false;
+    bool lying_ = false;
     double speed_ = 0;
     double distance_ = 0;
     double walked_ = 0;
