@@ -1,0 +1,105 @@
+/*
+ * The LilyGO T-Echo Lite. Zephyr has no description of this board. The pin numbers come from the
+ * maker's example programs. Pins that are simply on or off are in src/wires.cpp.
+ */
+
+/dts-v1/;
+#include <nordic/nrf52840_qiaa.dtsi>
+#include "t_echo_lite-pinctrl.dtsi"
+
+/ {
+	model = "LilyGO T-Echo Lite";
+	compatible = "lilygo,t-echo-lite";
+
+	zephyr,user {
+		io-channels = <&adc 0>;
+	};
+
+	aliases {
+		gps = &uart1;
+		radio-bus = &spi3;
+		paper-bus = &spi2;
+		walks = &walks;
+		watchdog0 = &wdt0;
+	};
+};
+
+/* Half the voltage of the battery, on AIN0 (P0.02). Measures up to 3.6 V. */
+&adc {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1_6";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME(ADC_ACQ_TIME_MICROSECONDS, 40)>;
+		zephyr,input-positive = <NRF_SAADC_AIN0>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <4>;
+	};
+};
+
+&gpiote {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&uart1 {
+	compatible = "nordic,nrf-uarte";
+	status = "okay";
+	current-speed = <9600>;
+	pinctrl-0 = <&gps_pins>;
+	pinctrl-names = "default";
+};
+
+&spi2 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&paper_pins>;
+	pinctrl-names = "default";
+};
+
+&spi3 {
+	compatible = "nordic,nrf-spim";
+	status = "okay";
+	pinctrl-0 = <&radio_pins>;
+	pinctrl-names = "default";
+};
+
+/*
+ * The flash chip for the walks, a ZD25WQ32C of 4 MB. It gets one data line, which every such chip
+ * can do without settings. The number is the one of its smaller sister with the size changed, and
+ * has to be checked on a real board.
+ */
+&qspi {
+	status = "okay";
+	pinctrl-0 = <&flash_pins>;
+	pinctrl-names = "default";
+
+	walks: flash@0 {
+		compatible = "nordic,qspi-nor";
+		reg = <0>;
+		jedec-id = [ba 60 16];
+		size-in-bytes = <0x400000>;
+		sck-frequency = <8000000>;
+		quad-enable-requirements = "NONE";
+		readoc = "fastread";
+		writeoc = "pp";
+	};
+};
+
+zephyr_udc0: &usbd {
+	status = "okay";
+};
+
+#include <../boards/common/usb/cdc_acm_serial.dtsi>
+#include <nordic/nrf52840_partition_uf2_sdv6.dtsi>

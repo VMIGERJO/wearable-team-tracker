@@ -37,16 +37,18 @@ TEST(NoChipCalls, TT15_CoreIncludesOnlyItselfTheKitAndTheStandardLibrary) {
     EXPECT_GE(files, 13);
 }
 
-// Only a board's own folder may name the board.
-TEST(NoChipCalls, TT15_CoreDoesNotNameABoard) {
+// Only a board's own folder may name the board. The drivers know their own chip, and no processor.
+TEST(NoChipCalls, TT15_CoreAndDriversDoNotNameABoard) {
     const std::set<std::string> names{"esp_",   "ESP32",  "nrf",    "NRF",
                                       "zephyr", "t_beam", "t_echo", "board::"};
-    for (const auto& entry :
-         std::filesystem::recursive_directory_iterator(std::string(SOURCE_FOLDER) + "/core")) {
-        std::ifstream file(entry.path());
-        for (std::string line; std::getline(file, line);) {
-            for (const std::string& name : names) {
-                EXPECT_EQ(line.find(name), std::string::npos) << entry.path() << ": " << line;
+    for (const char* folder : {"/core", "/drivers"}) {
+        for (const auto& entry :
+             std::filesystem::recursive_directory_iterator(SOURCE_FOLDER + std::string(folder))) {
+            std::ifstream file(entry.path());
+            for (std::string line; std::getline(file, line);) {
+                for (const std::string& name : names) {
+                    EXPECT_EQ(line.find(name), std::string::npos) << entry.path() << ": " << line;
+                }
             }
         }
     }

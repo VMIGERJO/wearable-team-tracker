@@ -22,6 +22,141 @@ jobs:
       - run: python3 -m pip install pyserial==3.5
       - run: python3 -m unittest discover tools
 
+  # The program for the T-Beam Supreme, and the same one in an emulated chip (TT-15).
+  t-beam-supreme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      IDF_VERSION: v6.0.3
+      IDF_CCACHE_ENABLE: 1
+      CCACHE_MAXSIZE: 500M
+      BOARD: boards/t_beam_supreme
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache libssl-dev libsdl2-2.0-0 libslirp0 libpixman-1-0
+      - name: Build the tests around the emulator
+        run: |
+          cmake -G Ninja -S . -B build
+          cmake --build build --target device_tests_emulator
+      - name: Look for ESP-IDF in the cache
+        id: idf
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/esp-idf
+            ~/.espressif
+          key: esp-idf-${{ env.IDF_VERSION }}-qemu
+      - name: Install ESP-IDF and its emulator
+        if: steps.idf.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet --depth 1 --recursive --shallow-submodules --branch "$IDF_VERSION" \
+            https://github.com/espressif/esp-idf.git "$HOME/esp-idf"
+          "$HOME/esp-idf/install.sh" esp32s3
+          python "$HOME/esp-idf/tools/idf_tools.py" install qemu-xtensa
+          rm -rf "$HOME/.espressif/dist"
+      - uses: actions/cache/save@v5
+        if: steps.idf.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/esp-idf
+            ~/.espressif
+          key: esp-idf-${{ env.IDF_VERSION }}-qemu
+      # Compiled files of earlier runs, so that only what changed is compiled again.
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ env.IDF_VERSION }}-${{ github.run_id }}
+          restore-keys: ccache-${{ env.IDF_VERSION }}-
+      - name: Build the programs for the chip
+        run: |
+          . "$HOME/esp-idf/export.sh"
+          for app in firmware emulator; do
+            idf.py -C "$BOARD/$app" build
+            idf.py -C "$BOARD/$app" size
+          done
+          cd "$BOARD/emulator/build"
+          python -m esptool --chip esp32s3 merge-bin --pad-to-size 8MB -o flash.bin @flash_args
+          which qemu-system-xtensa >"$RUNNER_TEMP/qemu"
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ env.IDF_VERSION }}-${{ github.run_id }}
+      # Each test starts an emulator of its own.
+      - name: Run the tests in the emulator
+        timeout-minutes: 15
+        run: |
+          export TEAM_TRACKER_QEMU="$(cat "$RUNNER_TEMP/qemu")"
+          export TEAM_TRACKER_FLASH="$PWD/$BOARD/emulator/build/flash.bin"
+          build/device_tests_emulator --gtest_list_tests | grep '^  ' |
+            xargs -P 4 -I{} build/device_tests_emulator --gtest_filter='Device.{}'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: t-beam-supreme
+          path: |
+            boards/t_beam_supreme/firmware/build/*.bin
+            boards/t_beam_supreme/firmware/build/bootloader/bootloader.bin
+            boards/t_beam_supreme/firmware/build/partition_table/partition-table.bin
+            boards/t_beam_supreme/firmware/build/flash_args
+          if-no-files-found: error
+          retention-days: 7
+
+  # The program for the second board (TT-15). Zephyr can't emulate this chip with its radio and
+  # paper, so this builds it and looks at the size. Its tests run in the first job, on a laptop.
+  t-echo-lite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ZEPHYR_VERSION: v4.5.1
+      ZEPHYR_MODULES_USED: cmsis_6 hal_nordic mbedtls tf-psa-crypto
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build device-tree-compiler gperf
+      - name: Look for Zephyr in the cache
+        id: zephyr
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/zephyr
+            ~/zephyr-sdk
+          key: zephyr-${{ env.ZEPHYR_VERSION }}-nrf52-1
+      - name: Install Zephyr
+        if: steps.zephyr.outputs.cache-hit != 'true'
+        run: |
+          python3 -m venv "$HOME/zephyr/venv"
+          . "$HOME/zephyr/venv/bin/activate"
+          pip install --quiet west
+          cd "$HOME/zephyr"
+          git clone --quiet --depth 1 --branch "$ZEPHYR_VERSION" \
+            https://github.com/zephyrproject-rtos/zephyr
+          west init -l zephyr
+          west update --narrow --fetch-opt=--depth=1 $ZEPHYR_MODULES_USED
+          pip install --quiet -r zephyr/scripts/requirements-base.txt
+          west sdk install --install-dir "$HOME/zephyr-sdk" --gnu-toolchains arm-zephyr-eabi \
+            --no-hosttools --personal-access-token "${{ github.token }}"
+      - uses: actions/cache/save@v5
+        if: steps.zephyr.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/zephyr
+            ~/zephyr-sdk
+          key: zephyr-${{ env.ZEPHYR_VERSION }}-nrf52-1
+      - name: Build the program
+        run: |
+          . "$HOME/zephyr/venv/bin/activate"
+          export ZEPHYR_BASE="$HOME/zephyr/zephyr" ZEPHYR_SDK_INSTALL_DIR="$HOME/zephyr-sdk"
+          cd boards/t_echo_lite/firmware
+          cmake -G Ninja -S . -B build
+          cmake --build build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: t-echo-lite
+          path: boards/t_echo_lite/firmware/build/zephyr/zephyr.uf2
+          if-no-files-found: error
+          retention-days: 7
+
   # The page that runs the device code in a browser.
   demo:
     runs-on: ubuntu-latest
@@ -53,7 +188,7 @@ jobs:
   # Publishes the site that the job above checked. If a test fails, the old version stays online.
   # Needs the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID.
   publish:
-    needs: [host-tests, demo]
+    needs: [host-tests, demo, t-beam-supreme, t-echo-lite]
     if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10

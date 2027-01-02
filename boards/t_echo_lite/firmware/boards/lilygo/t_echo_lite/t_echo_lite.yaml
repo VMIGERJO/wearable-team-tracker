@@ -1,0 +1,8 @@
+identifier: t_echo_lite/nrf52840
+name: T-Echo Lite
+type: mcu
+arch: arm
+ram: 256
+flash: 792
+toolchain:
+  - zephyr

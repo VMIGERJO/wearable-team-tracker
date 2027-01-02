@@ -1,0 +1,6 @@
+board:
+  name: t_echo_lite
+  full_name: T-Echo Lite
+  vendor: lilygo
+  socs:
+  - name: nrf52840

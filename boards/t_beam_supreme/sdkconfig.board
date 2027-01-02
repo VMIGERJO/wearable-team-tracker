@@ -3,5 +3,3 @@ CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # Half the speed is enough, and takes less from the battery.
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_80=y
-# The pulse of GPS has to be noted at once, also while the flash is being written.
-CONFIG_ESP_TIMER_IN_IRAM=y
